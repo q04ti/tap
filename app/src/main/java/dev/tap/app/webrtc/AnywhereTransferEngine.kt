@@ -56,7 +56,7 @@ sealed class AnywhereEngineState {
  * Coordinates:
  * - True Anywhere Transfer over WebRTC DataChannels (across Wi-Fi, 4G, 5G, NATs)
  * - Automatic STUN NAT discovery and COTURN relay fallback
- * - 6-character short session codes (e.g. TAP-4829) and instant share links
+ * - High-entropy, 8-character session codes and instant share links
  * - Dual-channel signaling (public relay + local subnet UDP multicast)
  * - Ephemeral ECDH key agreement and 6-digit SAS verification
  * - Resumable 64 KB chunk transport with streaming SHA-256 validation

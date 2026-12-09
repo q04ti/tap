@@ -16,10 +16,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.*
 import java.net.*
+import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 interface SignalingListener {
     fun onSessionCreated(sessionId: String, sessionCode: String)
@@ -33,13 +33,12 @@ interface SignalingListener {
 }
 
 /**
- * Production-Ready Dual-Channel WebRTC Signaling Client.
+ * Dual-channel WebRTC signaling client.
  *
- * Implements two complementary signaling channels to guarantee 100% connectivity:
+ * Implements complementary signaling channels for best-effort connectivity:
  * 1. Global Zero-Config Relay (ntfy.sh WSS + HTTP POST):
  *    - Connects across different Wi-Fi networks, cellular 4G/5G, and NATs globally.
- *    - Real-time WebSocket subscriptions on ephemeral session topics (e.g. tap_v140_tap4829).
- *    - Instant low-latency (<50ms) message exchange with zero user setup or account requirement.
+ *    - Real-time WebSocket subscriptions on high-entropy ephemeral session topics.
  * 2. Local LAN UDP Multicast & TCP Socket Signaling:
  *    - Operates entirely offline without internet on the same Wi-Fi or mobile hotspot.
  *    - Broadcasts on UDP port 52837 and falls back to a direct TCP signaling socket.
@@ -74,6 +73,9 @@ class TapSignalingClient(
         // In-memory registry for local/testing loopback signaling
         private val localSessionRegistry = ConcurrentHashMap<String, MutableList<TapSignalingClient>>()
         private val codeToSessionMap = ConcurrentHashMap<String, String>()
+        private const val SESSION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        private const val SESSION_CODE_LENGTH = 8
+        private val secureRandom = SecureRandom()
 
         fun normalizeSessionCode(raw: String): String {
             val trimmed = raw.trim().uppercase()
@@ -87,6 +89,16 @@ class TapSignalingClient(
                 return "TAP-$trimmed"
             }
             return trimmed
+        }
+
+        /** Generates a 40-bit, human-readable pairing code without ambiguous characters. */
+        fun generateSessionCode(): String {
+            val suffix = buildString(SESSION_CODE_LENGTH) {
+                repeat(SESSION_CODE_LENGTH) {
+                    append(SESSION_CODE_ALPHABET[secureRandom.nextInt(SESSION_CODE_ALPHABET.length)])
+                }
+            }
+            return "TAP-$suffix"
         }
     }
 
@@ -114,14 +126,6 @@ class TapSignalingClient(
 
     fun setSignalingUrl(url: String) {
         prefs.edit().putString(PREF_SIGNALING_URL, url).apply()
-    }
-
-    /**
-     * Generates a 6-digit alphanumeric human pairing code (e.g. TAP-4829)
-     */
-    fun generateSessionCode(): String {
-        val num = Random.nextInt(1000, 9999)
-        return "TAP-$num"
     }
 
     /**

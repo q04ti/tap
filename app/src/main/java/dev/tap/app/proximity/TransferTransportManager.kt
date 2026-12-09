@@ -162,6 +162,7 @@ class TransferTransportManager(private val context: Context) {
     ) {
         stopServer()
         isCancelled = false
+        security.beginSession()
 
         serverJob = scope.launch(Dispatchers.IO) {
             try {
@@ -356,6 +357,7 @@ class TransferTransportManager(private val context: Context) {
         onTransferSuccess: (fileCount: Int, totalBytes: Long) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         isCancelled = false
+        security.beginSession()
         try {
             Socket(host, port).use { socket ->
                 socket.tcpNoDelay = true
@@ -502,6 +504,7 @@ class TransferTransportManager(private val context: Context) {
         onSasReady: ((String) -> Unit)? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         isCancelled = false
+        security.beginSession()
         val totalBytes = files.sumOf { it.sizeBytes }
         var overallBytes: Long = 0
         val startTime = System.currentTimeMillis()
@@ -703,6 +706,8 @@ class TransferTransportManager(private val context: Context) {
     ) = withContext(Dispatchers.IO) {
         try {
             socket.use { s ->
+                // Each incoming connection gets independent ephemeral key material.
+                val sessionSecurity = TransferSecurityManager().apply { beginSession() }
                 val input = DataInputStream(BufferedInputStream(s.getInputStream()))
                 val out = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
 
@@ -715,13 +720,13 @@ class TransferTransportManager(private val context: Context) {
                 val offerJson = input.readUTF()
                 val offer = deserializeOffer(offerJson)
 
-                val sessionKey = security.deriveSessionKey(
+                val sessionKey = sessionSecurity.deriveSessionKey(
                     remotePublicKeyBase64 = offer.senderPublicKeyBase64,
                     sessionId = offer.sessionId,
                     senderId = offer.senderDeviceId,
                     receiverId = receiverDeviceId
                 )
-                val sasCode = security.calculateSasCode(
+                val sasCode = sessionSecurity.calculateSasCode(
                     remotePublicKeyBase64 = offer.senderPublicKeyBase64,
                     sessionId = offer.sessionId
                 )
@@ -739,7 +744,7 @@ class TransferTransportManager(private val context: Context) {
                         sessionId = offer.sessionId,
                         receiverDeviceName = receiverDeviceName,
                         receiverDeviceId = receiverDeviceId,
-                        receiverPublicKeyBase64 = security.getPublicKeyBase64(),
+                        receiverPublicKeyBase64 = sessionSecurity.getPublicKeyBase64(),
                         accepted = false,
                         rejectionReason = "User rejected incoming proximity transfer.",
                         sasCode = sasCode
@@ -753,7 +758,7 @@ class TransferTransportManager(private val context: Context) {
                     sessionId = offer.sessionId,
                     receiverDeviceName = receiverDeviceName,
                     receiverDeviceId = receiverDeviceId,
-                    receiverPublicKeyBase64 = security.getPublicKeyBase64(),
+                    receiverPublicKeyBase64 = sessionSecurity.getPublicKeyBase64(),
                     accepted = true,
                     sasCode = sasCode
                 )
@@ -785,7 +790,7 @@ class TransferTransportManager(private val context: Context) {
                             val encryptedChunk = ByteArray(chunkSize)
                             input.readFully(encryptedChunk)
 
-                            val plaintext = security.decryptChunk(sessionKey, encryptedChunk)
+                            val plaintext = sessionSecurity.decryptChunk(sessionKey, encryptedChunk)
                             fileOut.write(plaintext)
                             digest.update(plaintext)
 

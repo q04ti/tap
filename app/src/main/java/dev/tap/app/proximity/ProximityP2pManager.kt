@@ -180,7 +180,12 @@ class ProximityP2pManager(private val context: Context) {
             }
         }
 
-        context.registerReceiver(receiver, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            context.registerReceiver(receiver, filter)
+        }
     }
 
     private fun unregisterReceiver() {

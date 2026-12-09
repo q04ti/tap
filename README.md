@@ -1,10 +1,10 @@
-# TAP UNIVERSAL (v1.4.0) — Anywhere Transfer, MetroList Minimalist Design & Cross-Device Proximity Platform
+# TAP UNIVERSAL (v1.5.0) — Anywhere Transfer, MetroList Minimalist Design & Cross-Device Proximity Platform
 
-TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (specifically optimized and tested for the **Samsung Galaxy A54 5G** running One UI 6 / 7, Android 14/15, and backward-compatible down to Android 8.0 / API 26).
+TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (optimized for modern Samsung Galaxy devices and compatible down to Android 7.0 / API 24).
 
 **Zero accounts. Zero cloud file storage. Zero tracking. Universal compatibility.**
 
-The receiver does **not** need to be on the same Wi-Fi network, and for web sharing does **not** need TAP installed to receive contacts, photos, or files.
+TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallback is a local-network feature and requires the receiver to reach the sender's temporary HTTP server.
 
 ---
 
@@ -12,20 +12,20 @@ The receiver does **not** need to be on the same Wi-Fi network, and for web shar
 
 - **Application Name**: TAP
 - **Application ID**: `dev.tap.app`
-- **Version**: `1.4.0` (VersionCode: `6`)
-- **Min SDK**: API 26 (Android 8.0 Oreo)
+- **Version**: `1.5` (VersionCode: `7`)
+- **Min SDK**: API 24 (Android 7.0 Nougat)
 - **Compile SDK**: API 36 (Android 15+)
 - **Target SDK**: API 36
-- **Debug APK Location**: `app/build/outputs/apk/debug/app-debug.apk`
-- **Release APK Location**: `app/build/outputs/apk/release/app-release-unsigned.apk`
+- **Universal Debug APK Location**: `app/build/outputs/apk/debug/app-universal-debug.apk`
+- **Release APK Location**: `app/build/outputs/apk/release/` (signed only when release signing variables are supplied)
 - **COTURN Deployment Guide**: [`COTURN_DEPLOYMENT.md`](COTURN_DEPLOYMENT.md)
-- **GitHub Repository**: [https://github.com/shuaib-mk/Tap](https://github.com/shuaib-mk/Tap)
+- **GitHub Repository**: [https://github.com/q04ti/tap](https://github.com/q04ti/tap)
 
 ---
 
-## 2. NEW in v1.4.0: True Anywhere File Transfer & MetroList UI Redesign
+## 2. NEW in v1.5.0: True Anywhere File Transfer, NFC Connection Animation & MetroList UI
 
-TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces a minimalist, typography-led user interface:
+TAP v1.5.0 adds a synchronized NFC connection moment on both TAP phones: converging-device animation, haptic confirmation, peer and item details, and a matching SAS code before receiver consent.
 
 ### 1. True Anywhere File Transfer (Across Any Network)
 - **WebRTC DataChannels**: Peer-to-peer encrypted binary data streaming across different networks:
@@ -35,7 +35,7 @@ TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces 
   - Both devices on separate cellular networks.
 - **STUN / TURN NAT Traversal**: Direct peer-to-peer connection whenever possible. Automatic fallback to COTURN relay servers for symmetric NATs and mobile carriers.
 - **Zero Cloud File Storage**: Signaling server and TURN relays only coordinate connection metadata and encrypted packets. Zero file bytes are ever stored on any server.
-- **Ephemeral Pairing Codes**: 6-character short codes (e.g. `TAP-4829`) and instant share links (`https://tap.dev/s/TAP-4829`) for remote pairing.
+- **Ephemeral Pairing Codes**: 8-character, 40-bit codes (for example `TAP-7K9M2Q4R`) and share links for remote pairing.
 - **Explicit Receiver Consent**: Incoming transfer requests show sender device name, file manifest, total size, and matching 6-digit SAS code. Transfers require explicit user approval.
 - **Resumable 64 KB Chunk Streaming**: Backpressure-managed chunk transport with monotonic nonces, pause/resume capability, and streaming SHA-256 verification.
 - **Offline Nearby Fallback**: Autonomous Wi-Fi Direct group creation (`WifiP2pManager`) enables transfers even when no cellular or internet connection is available.
@@ -61,7 +61,7 @@ TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces 
 
 ## 3. Product Screens & Navigation
 
-1. **Share (`HomeScreen`)**: Central transfer hub with Anywhere Transfer launcher, 6-character pairing code input, and recent activity preview.
+1. **Share (`HomeScreen`)**: Central transfer hub with Anywhere Transfer launcher, secure pairing code input, and recent activity preview.
 2. **Select Content (`FilePickerScreen`)**: Content staged selector with per-file size preview and one-tap removal.
 3. **Transfer Progress (`TransferProgressScreen`)**: Displays real-time progress, speed (MB/s), transport type indicator (`DIRECT P2P` vs `TURN RELAY`), pause/resume, and cancel controls.
 4. **Receiver Approval (`ReceiverApprovalScreen`)**: Consent screen showing sender name, file list, total size, and SAS code.
@@ -82,9 +82,9 @@ TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces 
 | **Android (Offline, No Internet)** | Autonomous Wi-Fi Direct | **Offline High-Speed Transfer** | Yes (TAP) |
 | **Android without TAP (Same Wi-Fi)** | Zero-Install Web Fallback (NFC URI) | **Direct Browser Download** | **NO** |
 | **Android without TAP** | Background NFC Contact vCard | **Native "Add to Contacts"** | **NO** |
-| **Apple iPhone (Different Network)** | Universal Contact QR / Web Link | **Direct Browser Download** | **NO** |
+| **Apple iPhone (Same Local Network)** | Local browser fallback / Contact QR | **Direct Browser Download** | **NO** |
 | **Apple iPhone (Physical NFC Tag)** | Tag Written by TAP NFC Writer | **Native iOS Contact Banner** | **NO** |
-| **Desktop / Laptop (Any Network)** | Web Link / Local Browser Share | **Direct Browser Download** | **NO** |
+| **Desktop / Laptop (Same Local Network)** | Local Browser Share | **Direct Browser Download** | **NO** |
 | **Samsung Galaxy (One UI 6 - 9.5)** | Quick Share System Handoff | **Native Quick Share Transfer** | **NO** (Quick Share) |
 
 ---
@@ -93,7 +93,7 @@ TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces 
 
 1. **End-to-End Encryption**: AES-256-GCM encryption with 96-bit monotonic nonces across all WebRTC DataChannel chunks.
 2. **Ephemeral Key Exchange**: Ephemeral ECDH over curve `secp256r1`. Session keys are never reused or persisted.
-3. **Short Authentication String (SAS)**: Deterministic 6-digit verification code derived from lexicographically sorted public keys, eliminating Man-in-the-Middle (MITM) risks.
+3. **Short Authentication String (SAS)**: Deterministic 6-digit verification code derived from the exchanged public keys. Users should compare the code on both phones before trusting a transfer.
 4. **Streaming SHA-256 Verification**: Pre-computed SHA-256 checksums are validated on-the-fly chunk-by-chunk by the receiver. Corrupt or modified files are immediately destroyed before filesystem commitment.
 5. **Zero Server Storage**: Signaling servers and COTURN relays never receive unencrypted file data, and file payloads are never written to server disk.
 6. **COTURN Authentication**: Standard TURN REST API dynamic credential derivation (`<timestamp>:<user>` + HMAC-SHA1 signature) prevents credential exposure.
@@ -103,43 +103,62 @@ TAP v1.4.0 eliminates the local Wi-Fi / same-hotspot restriction and introduces 
 ## 6. Build and Verification Instructions
 
 ### Automated Unit Test Suite
-```powershell
-.\gradlew.bat testDebugUnitTest
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
-**Results**: **45 unit tests executed, 0 failures, 0 errors (100% pass rate)**:
-- `WebRtcAnywhereTest`: 6 tests (Signaling payload serialization, session code formatting, manifest encoding, TURN ephemeral credential derivation, chunk frame header encoding/decoding, streaming SHA-256).
-- `ProximitySharingTest`: 12 tests (ECDH, SAS matching, MITM resistance, AES-GCM chunking, handshake state machine, SHA-256 integrity, NDEF repository, offer/response round-trip).
+**Results**: **48 unit tests executed, 0 failures, 0 errors (100% pass rate)**:
+- `WebRtcAnywhereTest`: 7 tests (Signaling payload serialization, session code formatting, manifest encoding, TURN ephemeral credential derivation, chunk frame header encoding/decoding, streaming SHA-256).
+- `ProximitySharingTest`: 13 tests (ECDH rotation, SAS matching, AES-GCM chunking, handshake state machine, SHA-256 integrity, NDEF repository, offer/response round-trip).
 - `TapHostApduServiceTest`: 8 tests (ISO 7816-4 APDUs, Select AID, CC file, NDEF file read, proximity payload injection).
 - `CapabilitiesTest`: 3 tests (Hardware capability detection).
 - `ContactCardTest`: 5 tests (vCard 3.0/4.0 formatting, field privacy filters).
 - `TapSecurityTest`: 5 tests (Filename sanitization, MIME validation).
 - `TapProtocolTest`: 3 tests (JSON serialization).
 - `SelectedFileTest`: 2 tests (File sizing and formatting).
+- `LocalHttpServerTest`: 2 tests (exact session-token validation and authenticated download-link generation).
 
 ### Compiling APKs
-```powershell
-# Build Debug APK
-.\gradlew.bat assembleDebug
+```bash
+# Build debug APKs
+./gradlew assembleDebug
 
-# Build Unsigned Release APK
-.\gradlew.bat assembleRelease
+# Build an unsigned release for local verification
+./gradlew assembleRelease
 ```
-- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (~63.8 MB)
-- **Release APK**: `app/build/outputs/apk/release/app-release-unsigned.apk` (~56.8 MB)
+
+Release signing is intentionally external to the repository. Set all four variables before a production build:
+
+```bash
+export TAP_RELEASE_STORE_FILE=/secure/path/tap-release.jks
+export TAP_RELEASE_STORE_PASSWORD='...'
+export TAP_RELEASE_KEY_ALIAS='...'
+export TAP_RELEASE_KEY_PASSWORD='...'
+./gradlew assembleRelease
+```
+
+Never commit a keystore or signing password. GitHub tag releases require the equivalent `TAP_RELEASE_*` repository secrets documented in `.github/workflows/release.yml`.
+
+### Production deployment prerequisites
+
+- Configure and test a TURN server for carrier-grade NAT and symmetric NAT fallback; STUN-only connectivity is not universal.
+- Host and verify the `tap.dev` App Link (including `/.well-known/assetlinks.json`) before advertising HTTPS share links. The app intentionally uses an unverified link handler until that domain is deployed.
+- Replace the default public `ntfy.sh` signaling endpoint with an operated, access-controlled endpoint for production privacy and availability guarantees.
+- Create a private release keystore, store it in GitHub Actions secrets, and retain an offline recovery copy. Unsigned release APKs are verification artifacts only and cannot be distributed.
+- Run the physical-device matrix below on at least two NFC/HCE-capable Android phones and on separate Wi-Fi/mobile networks before a public release.
 
 ---
 
 ## 7. Testing Anywhere File Transfer
 
 ### Scenario A: Remote Transfer (Sender on 5G, Receiver on Home Wi-Fi)
-1. Install `app-debug.apk` on both devices.
+1. Install `app-universal-debug.apk` on both devices.
 2. Ensure Phone A is connected to Mobile Data (Wi-Fi turned off).
 3. Ensure Phone B is connected to Home Wi-Fi.
 4. **On Phone A (Sender)**:
    - Select files in TAP and tap **"Send Anywhere"**.
-   - Note the 6-character code (e.g. `TAP-4829`).
+   - Note the 8-character code (for example `TAP-7K9M2Q4R`).
 5. **On Phone B (Receiver)**:
-   - Tap **"Receive"** on the home screen and enter `TAP-4829`.
+   - Tap **"Receive"** on the home screen and enter the sender's code.
    - The **Incoming Transfer Request** dialog appears showing Phone A's device name, file count, total size, and 6-digit SAS code.
    - Tap **"Accept"**.
 6. Files transfer directly via WebRTC DataChannel (or through COTURN relay if symmetric NAT prevents direct P2P).

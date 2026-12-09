@@ -109,7 +109,11 @@ class MainActivity : ComponentActivity() {
         val nfcRepo = NfcSettingsRepository.getInstance(this)
         val isBeamActive = nfcRepo.isBackgroundSharingEnabled()
         val isProximity = screen is TapScreen.ProximityShare
-        val cardEmulation = CardEmulation.getInstance(nfcAdapter)
+        val cardEmulation = try {
+            CardEmulation.getInstance(nfcAdapter)
+        } catch (_: UnsupportedOperationException) {
+            null
+        }
 
         val shouldEnableReaderMode = screen is TapScreen.NfcCardWriter ||
                 screen is TapScreen.QrScanner ||
@@ -140,19 +144,19 @@ class MainActivity : ComponentActivity() {
                 }
             )
             try {
-                cardEmulation.unsetPreferredService(this)
+                cardEmulation?.unsetPreferredService(this)
             } catch (_: Exception) {}
         } else if (isBeamActive || isProximity) {
             // Emulate Type 4 Tag HCE ONLY when user turns on TAP Beam or enters Proximity Sharing
             NfcSessionExchange.disableReaderMode(this)
             try {
-                cardEmulation.setPreferredService(this, ComponentName(this, TapHostApduService::class.java))
+                cardEmulation?.setPreferredService(this, ComponentName(this, TapHostApduService::class.java))
             } catch (_: Exception) {}
         } else {
             // Dormant state: unclaim preferred service so OS never shows contactless payment prompts
             NfcSessionExchange.disableReaderMode(this)
             try {
-                cardEmulation.unsetPreferredService(this)
+                cardEmulation?.unsetPreferredService(this)
             } catch (_: Exception) {}
         }
     }
@@ -336,7 +340,7 @@ class MainActivity : ComponentActivity() {
 
     private fun requestAppPermissions() {
         val permissions = mutableListOf<String>()
-        permissions.addAll(PermissionHelper.getBluetoothPermissions())
+        permissions.addAll(PermissionHelper.getNearbyDevicePermissions())
         permissions.addAll(PermissionHelper.getNotificationPermission())
 
         val missing = PermissionHelper.getMissingPermissions(this, permissions)

@@ -29,6 +29,21 @@ object PermissionHelper {
         }
     }
 
+    /** Permissions required by Bluetooth discovery and Wi-Fi Direct discovery. */
+    fun getNearbyDevicePermissions(): List<String> {
+        val permissions = getBluetoothPermissions().toMutableList()
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                permissions.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                // Wi-Fi Direct still uses location permission on Android 12/12L.
+                permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
+        return permissions.distinct()
+    }
+
     fun getNotificationPermission(): List<String> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             listOf(Manifest.permission.POST_NOTIFICATIONS)

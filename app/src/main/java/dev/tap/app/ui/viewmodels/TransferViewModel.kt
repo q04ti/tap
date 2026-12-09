@@ -69,6 +69,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     val discoveredP2pPeers = proximityEngine.discoveredPeers
     val isPhysicalTapToShareActive = proximityEngine.isPhysicalTapToShareActive
     val currentSasCode = proximityEngine.currentSasCode
+    val proximityConnectionEvent = proximityEngine.connectionEvent
     val proximityWebFallbackUrl = proximityEngine.webFallbackUrl
 
     // WebRTC Anywhere Engine (v1.4.0)
@@ -163,6 +164,10 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
 
     fun respondToProximityApproval(accepted: Boolean) {
         proximityEngine.respondToApproval(accepted)
+    }
+
+    fun dismissProximityConnectionEvent(eventId: String) {
+        proximityEngine.clearConnectionEvent(eventId)
     }
 
     fun startProximityDiscovery() {

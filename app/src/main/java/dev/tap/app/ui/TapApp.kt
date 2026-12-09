@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.tap.app.navigation.TapScreen
 import dev.tap.app.ui.components.BeamedContactDialog
+import dev.tap.app.ui.components.TapConnectionOverlay
 import dev.tap.app.ui.components.TapInk
 import dev.tap.app.ui.screens.*
 import dev.tap.app.ui.viewmodels.TransferViewModel
@@ -23,6 +24,7 @@ fun TapApp(viewModel: TransferViewModel = viewModel()) {
     val context = LocalContext.current
     val currentScreen by viewModel.currentScreen.collectAsState()
     val beamedContact by viewModel.beamedContactEvent.collectAsState()
+    val proximityConnection by viewModel.proximityConnectionEvent.collectAsState()
 
     BackHandler(enabled = currentScreen !is TapScreen.Home) {
         viewModel.navigateBack()
@@ -76,6 +78,17 @@ fun TapApp(viewModel: TransferViewModel = viewModel()) {
                 },
                 onDismiss = {
                     viewModel.dismissBeamedContact()
+                }
+            )
+        }
+
+        proximityConnection?.let { event ->
+            TapConnectionOverlay(
+                peerName = event.peerName,
+                fileCount = event.fileCount,
+                sasCode = event.sasCode,
+                onFinished = {
+                    viewModel.dismissProximityConnectionEvent(event.id)
                 }
             )
         }

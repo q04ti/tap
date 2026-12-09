@@ -161,7 +161,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
             text = {
                 Column {
                     Text(
-                        "Enter the 6-character code (e.g. TAP-4829) or paste the session offer JSON:",
+                        "Enter the 8-character code (e.g. TAP-7K9M2Q4R) or paste the session offer JSON:",
                         color = TapMuted,
                         fontSize = 12.sp
                     )
@@ -172,7 +172,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                             manualInput = it
                             parseError = null
                         },
-                        placeholder = { Text("TAP-XXXX or JSON", color = TapMuted) },
+                        placeholder = { Text("TAP-XXXXXXXX or JSON", color = TapMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,

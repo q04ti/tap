@@ -7,6 +7,23 @@ import java.io.ByteArrayInputStream
 class ProximitySharingTest {
 
     @Test
+    fun testSecurityManagerRotatesSecretsForDifferentPeers() {
+        val local = TransferSecurityManager()
+        val firstPeer = TransferSecurityManager()
+        val secondPeer = TransferSecurityManager()
+
+        local.beginSession()
+        firstPeer.beginSession()
+        secondPeer.beginSession()
+
+        val firstSecret = local.computeOrGetRawSecret(firstPeer.getPublicKeyBase64())
+        val secondSecret = local.computeOrGetRawSecret(secondPeer.getPublicKeyBase64())
+
+        assertFalse(firstSecret.contentEquals(secondSecret))
+        assertTrue(secondSecret.contentEquals(local.sharedSecret))
+    }
+
+    @Test
     fun testFileCategoryDetection() {
         assertEquals(FileCategory.PHOTO, ProximityFile.detectCategory("image/jpeg", "vacation.jpg"))
         assertEquals(FileCategory.PHOTO, ProximityFile.detectCategory("image/png", "screenshot.png"))

@@ -32,6 +32,18 @@ data class ProximityPendingApproval(
 )
 
 /**
+ * One-shot visual event emitted when two TAP phones establish an NFC-bootstrapped
+ * proximity session. The event is intentionally separate from transfer state so
+ * both phones can show the same connection moment without blocking consent.
+ */
+data class ProximityConnectionEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val peerName: String,
+    val fileCount: Int,
+    val sasCode: String
+)
+
+/**
  * Proximity File Sharing Engine for TAP v1.3.0.
  *
  * Coordinates:
@@ -76,6 +88,9 @@ class ProximitySharingEngine(private val context: Context) {
 
     private val _currentSasCode = MutableStateFlow<String?>(null)
     val currentSasCode: StateFlow<String?> = _currentSasCode.asStateFlow()
+
+    private val _connectionEvent = MutableStateFlow<ProximityConnectionEvent?>(null)
+    val connectionEvent: StateFlow<ProximityConnectionEvent?> = _connectionEvent.asStateFlow()
 
     private val _webFallbackUrl = MutableStateFlow<String?>(null)
     val webFallbackUrl: StateFlow<String?> = _webFallbackUrl.asStateFlow()
@@ -124,7 +139,8 @@ class ProximitySharingEngine(private val context: Context) {
         }
 
         val sessionId = "tap_p2p_${UUID.randomUUID().toString().take(8)}"
-        val sessionToken = UUID.randomUUID().toString().take(8)
+        // 128 bits of entropy; this token grants access to the local HTTP fallback.
+        val sessionToken = UUID.randomUUID().toString().replace("-", "")
 
         // Resolve host IP
         val hostIp = transportManager.getLocalIpAddress() ?: "192.168.49.1"
@@ -153,6 +169,11 @@ class ProximitySharingEngine(private val context: Context) {
             sessionId = sessionId,
             onSasReady = { sas ->
                 _currentSasCode.value = sas
+                _connectionEvent.value = ProximityConnectionEvent(
+                    peerName = "Nearby TAP device",
+                    fileCount = _stagedFiles.value.size,
+                    sasCode = sas
+                )
             },
             onCompleted = { count, bytes ->
                 _engineState.value = ProximityEngineState.Completed(count, bytes)
@@ -243,6 +264,11 @@ class ProximitySharingEngine(private val context: Context) {
         scope.launch(Dispatchers.Main) {
             val sasCode = securityManager.calculateSasCode(offer.senderPublicKeyBase64, offer.sessionId)
             _currentSasCode.value = sasCode
+            _connectionEvent.value = ProximityConnectionEvent(
+                peerName = offer.senderDeviceName,
+                fileCount = offer.files.size,
+                sasCode = sasCode
+            )
 
             val deferred = CompletableDeferred<Boolean>()
             _pendingApproval.value = ProximityPendingApproval(offer, sasCode, deferred)
@@ -308,6 +334,11 @@ class ProximitySharingEngine(private val context: Context) {
             receiverDeviceName = deviceName,
             receiverDeviceId = deviceId,
             onTransferRequest = { offer, sasCode ->
+                _connectionEvent.value = ProximityConnectionEvent(
+                    peerName = offer.senderDeviceName,
+                    fileCount = offer.files.size,
+                    sasCode = sasCode
+                )
                 val deferred = CompletableDeferred<Boolean>()
                 _pendingApproval.value = ProximityPendingApproval(offer, sasCode, deferred)
                 _engineState.value = ProximityEngineState.AwaitingApproval(offer, sasCode)
@@ -344,6 +375,12 @@ class ProximitySharingEngine(private val context: Context) {
 
     fun respondToApproval(accepted: Boolean) {
         _pendingApproval.value?.continuation?.complete(accepted)
+    }
+
+    fun clearConnectionEvent(eventId: String) {
+        if (_connectionEvent.value?.id == eventId) {
+            _connectionEvent.value = null
+        }
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import dev.tap.app.webrtc.model.FileManifestDto
 import dev.tap.app.webrtc.model.SignalingPayload
 import dev.tap.app.webrtc.model.SignalingType
 import dev.tap.app.webrtc.model.TurnServerConfig
+import dev.tap.app.webrtc.signaling.TapSignalingClient
 import dev.tap.app.webrtc.transfer.WebRtcChunkTransport
 import dev.tap.app.webrtc.turn.TurnConfigProvider
 import kotlinx.serialization.encodeToString
@@ -12,7 +13,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
-import kotlin.random.Random
 
 class WebRtcAnywhereTest {
 
@@ -24,15 +24,14 @@ class WebRtcAnywhereTest {
 
     @Test
     fun testShortSessionCodeFormat() {
-        val num = Random.nextInt(1000, 9999)
-        val code = "TAP-$num"
+        val code = TapSignalingClient.generateSessionCode()
         
-        // Expected format: TAP-XXXX (4 digits)
+        // Expected format: TAP-XXXXXXXX (8 unambiguous alphanumeric characters)
         assertTrue("Session code should start with TAP-", code.startsWith("TAP-"))
-        assertEquals("Session code total length should be 8", 8, code.length)
+        assertEquals("Session code total length should be 12", 12, code.length)
         
         val suffix = code.substring(4)
-        assertTrue("Suffix must be 4 digits", suffix.matches(Regex("^[0-9]{4}$")))
+        assertTrue("Suffix must be 8 safe characters", suffix.matches(Regex("^[A-HJ-NP-Z2-9]{8}$")))
     }
 
     @Test

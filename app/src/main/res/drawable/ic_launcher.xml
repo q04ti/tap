@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="18dp" />
+            <solid android:color="#FFA3E635" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/ic_tap_launcher_glyph"
+        android:gravity="center"
+        android:width="64dp"
+        android:height="64dp" />
+</layer-list>

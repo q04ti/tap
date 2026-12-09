@@ -1,5 +1,6 @@
 *.iml
 .gradle
+.kotlin/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -15,3 +16,10 @@
 .cxx
 /apks
 *.apk
+
+# Signing material must never be committed. Supply release credentials through
+# TAP_RELEASE_STORE_FILE, TAP_RELEASE_STORE_PASSWORD, TAP_RELEASE_KEY_ALIAS,
+# and TAP_RELEASE_KEY_PASSWORD.
+*.jks
+*.keystore
+keystore.properties

@@ -4,12 +4,13 @@ import java.io.InputStream
 import java.security.*
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Production cryptographic security manager for TAP Proximity File Sharing.
@@ -20,12 +21,22 @@ import javax.crypto.spec.SecretKeySpec
  * - AES-256-GCM chunk encryption and decryption with strict monotonic nonces
  * - Full streaming SHA-256 integrity verification
  */
+@OptIn(ExperimentalEncodingApi::class)
 class TransferSecurityManager {
 
     var localKeyPair: KeyPair? = null
         private set
     var sharedSecret: ByteArray? = null
         private set
+    private var sharedSecretRemoteKey: String? = null
+
+    /** Starts a fresh ephemeral ECDH exchange for one transfer session. */
+    fun beginSession() {
+        localKeyPair = null
+        sharedSecret = null
+        sharedSecretRemoteKey = null
+        generateKeyPair()
+    }
 
     fun generateKeyPair(): KeyPair {
         val kpg = KeyPairGenerator.getInstance("EC")
@@ -37,15 +48,17 @@ class TransferSecurityManager {
 
     fun getPublicKeyBase64(): String {
         val kp = localKeyPair ?: generateKeyPair()
-        return Base64.getEncoder().encodeToString(kp.public.encoded)
+        return Base64.encode(kp.public.encoded)
     }
 
     /**
      * Computes the raw ECDH shared secret over NIST curve secp256r1.
      */
     fun computeOrGetRawSecret(remotePublicKeyBase64: String): ByteArray {
-        sharedSecret?.let { return it }
-        val remoteBytes = Base64.getDecoder().decode(remotePublicKeyBase64)
+        if (sharedSecretRemoteKey == remotePublicKeyBase64) {
+            sharedSecret?.let { return it }
+        }
+        val remoteBytes = Base64.decode(remotePublicKeyBase64)
         val kf = KeyFactory.getInstance("EC")
         val remotePubKey = kf.generatePublic(X509EncodedKeySpec(remoteBytes))
 
@@ -55,6 +68,7 @@ class TransferSecurityManager {
         ka.doPhase(remotePubKey, true)
         val secret = ka.generateSecret()
         sharedSecret = secret
+        sharedSecretRemoteKey = remotePublicKeyBase64
         return secret
     }
 

@@ -54,7 +54,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
         viewModel.setReceiveModeActive(showReceiveDialog)
     }
 
-    // Dialog for entering a 6-character remote pairing code
+    // Dialog for entering a remote pairing code
     if (showReceiveDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -82,7 +82,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                     OutlinedTextField(
                         value = receiveCodeInput,
                         onValueChange = { receiveCodeInput = it.uppercase() },
-                        placeholder = { Text("e.g. TAP-4829", color = TapMuted) },
+                        placeholder = { Text("e.g. TAP-7K9M2Q4R", color = TapMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,

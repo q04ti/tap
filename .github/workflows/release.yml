@@ -1,55 +1,90 @@
-name: Build & Release TAP APKs
+name: Verify and release TAP
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: Build & Release APK
+  verify:
+    name: Test, lint, and build
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Source Code
+      - name: Check out source
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Grant Execute Permission to gradlew
-        run: chmod +x gradlew
+      - name: Verify debug build
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
 
-      - name: Build Debug & Release APKs
-        run: ./gradlew assembleDebug assembleRelease --no-daemon
-
-      - name: Upload Build Artifacts
+      - name: Upload debug APKs and reports
         uses: actions/upload-artifact@v4
         with:
-          name: tap-apks
+          name: tap-debug-${{ github.sha }}
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
-          retention-days: 90
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/reports/lint-results-debug.*
+          retention-days: 30
 
-      - name: Publish to GitHub Release
+  release:
+    name: Build signed release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TAP_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TAP_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TAP_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TAP_RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tap-release.jks"
+
+      - name: Build signed release APKs
+        env:
+          TAP_RELEASE_STORE_FILE: ${{ runner.temp }}/tap-release.jks
+          TAP_RELEASE_STORE_PASSWORD: ${{ secrets.TAP_RELEASE_STORE_PASSWORD }}
+          TAP_RELEASE_KEY_ALIAS: ${{ secrets.TAP_RELEASE_KEY_ALIAS }}
+          TAP_RELEASE_KEY_PASSWORD: ${{ secrets.TAP_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name != 'main' && github.ref_name || 'v1.1.0' }}
-          name: "TAP v1.1.0 — Universal Cross-Device Proximity Release"
-          files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
+          name: TAP ${{ github.ref_name }}
+          files: app/build/outputs/apk/release/*.apk
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

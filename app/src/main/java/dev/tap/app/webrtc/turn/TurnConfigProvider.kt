@@ -6,7 +6,8 @@ import org.webrtc.PeerConnection
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
-import android.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Manages STUN and TURN server configurations for WebRTC ICE candidate gathering.
@@ -17,6 +18,7 @@ import android.util.Base64
  * - Managed TURN service integration without hardcoded credentials in the APK.
  * - User-configured self-hosted COTURN settings stored in SharedPreferences.
  */
+@OptIn(ExperimentalEncodingApi::class)
 class TurnConfigProvider(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("tap_turn_prefs", Context.MODE_PRIVATE)
@@ -59,7 +61,7 @@ class TurnConfigProvider(private val context: Context) {
             val secretKey = SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA1")
             mac.init(secretKey)
             val hmacBytes = mac.doFinal(username.toByteArray(Charsets.UTF_8))
-            val password = java.util.Base64.getEncoder().encodeToString(hmacBytes)
+            val password = Base64.encode(hmacBytes)
             return Pair(username, password)
         }
     }

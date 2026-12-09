@@ -2,6 +2,7 @@ package dev.tap.app.transfer
 
 import android.content.Context
 import dev.tap.app.contacts.ContactCard
+import dev.tap.app.security.TapSecurity
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -88,19 +89,17 @@ class LocalHttpServer(private val context: Context) {
             if (parts.size < 2) return
 
             val method = parts[0].uppercase()
-            val path = parts[1]
+            val requestTarget = parts[1]
+            val path = requestTarget.substringBefore('?')
 
             val out = client.getOutputStream()
 
             // Verify session token security if enabled
             val token = requiredSessionToken
-            if (token != null) {
-                val hasValidToken = path.contains("token=$token")
-                if (!hasValidToken) {
-                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n403 Forbidden: Invalid or expired proximity session token.\r\n".toByteArray(Charsets.UTF_8))
-                    out.flush()
-                    return
-                }
+            if (token != null && !hasValidSessionToken(requestTarget, token)) {
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n403 Forbidden: Invalid or expired proximity session token.\r\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
             }
 
             if (method != "GET") {
@@ -110,8 +109,8 @@ class LocalHttpServer(private val context: Context) {
             }
 
             when {
-                path == "/" || path.startsWith("/?") -> {
-                    val html = buildHtml(card, files)
+                path == "/" -> {
+                    val html = buildHtml(card, files, token)
                     val bytes = html.toByteArray(Charsets.UTF_8)
                     val header = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
                     out.write(header.toByteArray(Charsets.UTF_8))
@@ -135,7 +134,9 @@ class LocalHttpServer(private val context: Context) {
                         } catch (_: Exception) { null }
 
                         if (stream != null) {
-                            val header = "HTTP/1.1 200 OK\r\nContent-Type: ${file.mimeType}\r\nContent-Disposition: attachment; filename=\"${file.name}\"\r\nContent-Length: ${file.sizeBytes}\r\nConnection: close\r\n\r\n"
+                            val safeName = TapSecurity.sanitizeFilename(file.name)
+                            val safeMime = TapSecurity.validateMimeType(file.mimeType)
+                            val header = "HTTP/1.1 200 OK\r\nContent-Type: $safeMime\r\nContent-Disposition: attachment; filename=\"$safeName\"\r\nContent-Length: ${file.sizeBytes}\r\nConnection: close\r\n\r\n"
                             out.write(header.toByteArray(Charsets.UTF_8))
                             val buffer = ByteArray(64 * 1024)
                             stream.use { input ->
@@ -165,7 +166,7 @@ class LocalHttpServer(private val context: Context) {
         }
     }
 
-    private fun buildHtml(contactCard: ContactCard?, files: List<SelectedFile>): String {
+    private fun buildHtml(contactCard: ContactCard?, files: List<SelectedFile>, sessionToken: String?): String {
         val sb = StringBuilder()
         sb.append("<!DOCTYPE html><html><head><meta charset='utf-8'>")
         sb.append("<meta name='viewport' content='width=device-width, initial-scale=1'>")
@@ -204,18 +205,18 @@ class LocalHttpServer(private val context: Context) {
                 sb.append("<div class='field'><div class='field-label'>WEBSITE</div><div class='field-value'><a href='${escape(contactCard.website)}' style='color:#B7F36B;'>${escape(contactCard.website)}</a></div></div>")
             }
 
-            sb.append("<a class='btn' href='/contact.vcf' download='contact.vcf'>📥 Save Contact Card (.vcf)</a>")
+            sb.append("<a class='btn' href='${withSessionToken("/contact.vcf", sessionToken)}' download='contact.vcf'>📥 Save Contact Card (.vcf)</a>")
         }
 
         if (files.isNotEmpty()) {
             sb.append("<h2 style='font-size:18px; margin:24px 0 12px 0;'>Shared Files (${files.size})</h2>")
             files.forEachIndexed { idx, f ->
                 val sizeMb = String.format("%.2f MB", f.sizeBytes / (1024.0 * 1024.0))
-                sb.append("<a class='btn btn-secondary' href='/file/$idx' download='${escape(f.name)}'>Download ${escape(f.name)} ($sizeMb)</a>")
+                sb.append("<a class='btn btn-secondary' href='${withSessionToken("/file/$idx", sessionToken)}' download='${escape(f.name)}'>Download ${escape(f.name)} ($sizeMb)</a>")
             }
         }
 
-        sb.append("<div class='footer'>No app installation needed • Encrypted local transport</div>")
+        sb.append("<div class='footer'>No app installation needed • Private session link</div>")
         sb.append("</div></body></html>")
         return sb.toString()
     }
@@ -230,5 +231,17 @@ class LocalHttpServer(private val context: Context) {
 
     companion object {
         const val DEFAULT_WEB_PORT = 8989
+
+        internal fun hasValidSessionToken(requestTarget: String, expectedToken: String): Boolean {
+            val query = requestTarget.substringAfter('?', missingDelimiterValue = "")
+            return query.split('&').any { parameter ->
+                parameter.substringBefore('=') == "token" &&
+                    parameter.substringAfter('=', missingDelimiterValue = "") == expectedToken
+            }
+        }
+
+        internal fun withSessionToken(path: String, token: String?): String {
+            return if (token.isNullOrBlank()) path else "$path?token=$token"
+        }
     }
 }
