@@ -1,5 +1,6 @@
 package dev.tap.app.ui.screens
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +30,23 @@ import dev.tap.app.ui.viewmodels.TransferViewModel
 
 @Composable
 fun DiscoveryScreen(viewModel: TransferViewModel) {
+    val activity = LocalActivity.current
     val discoveredDevices by viewModel.discoveryManager.discoveredDevices.collectAsState()
+    val selectedPeerIds by viewModel.selectedGroupPeerIds.collectAsState()
+    val favoriteNames by viewModel.favoriteDeviceNames.collectAsState()
+    var groupMode by remember { mutableStateOf(false) }
+
+    DisposableEffect(activity) {
+        activity?.let(viewModel::startNearbyDiscovery)
+        onDispose { viewModel.stopNearbyDiscovery(activity) }
+    }
+
+    val sortedDevices = remember(discoveredDevices, favoriteNames) {
+        discoveredDevices.sortedWith(
+            compareByDescending<SessionOffer> { viewModel.isFavorite(it) }
+                .thenBy { it.deviceName.lowercase() }
+        )
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "radar")
     val radarScale by infiniteTransition.animateFloat(
@@ -53,7 +70,20 @@ fun DiscoveryScreen(viewModel: TransferViewModel) {
         ) {
             TapTopBar(
                 title = "Nearby Devices",
-                onBack = { viewModel.navigateBack() }
+                subtitle = if (groupMode) "Select multiple recipients" else "Favorites appear first",
+                onBack = { viewModel.navigateBack() },
+                actions = {
+                    IconButton(onClick = {
+                        groupMode = !groupMode
+                        if (!groupMode) viewModel.clearGroupRecipients()
+                    }) {
+                        Icon(
+                            if (groupMode) Icons.Rounded.Person else Icons.Rounded.Groups,
+                            contentDescription = if (groupMode) "Single recipient" else "Group sharing",
+                            tint = if (groupMode) TapAccent else TapMuted
+                        )
+                    }
+                }
             )
 
             Spacer(Modifier.height(20.dp))
@@ -92,7 +122,7 @@ fun DiscoveryScreen(viewModel: TransferViewModel) {
             Spacer(Modifier.height(16.dp))
             Text(
                 "Searching for TAP devices...",
-                color = Color.White,
+                color = TapText,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -129,15 +159,37 @@ fun DiscoveryScreen(viewModel: TransferViewModel) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(discoveredDevices) { offer ->
-                        DeviceCard(offer = offer, onSelect = {
-                            viewModel.connectAndSend(offer)
-                        })
+                    items(sortedDevices, key = { viewModel.peerKey(it) }) { offer ->
+                        DeviceCard(
+                            offer = offer,
+                            isFavorite = viewModel.isFavorite(offer),
+                            groupMode = groupMode,
+                            selected = viewModel.peerKey(offer) in selectedPeerIds,
+                            onFavorite = { viewModel.toggleFavorite(offer) },
+                            onSelect = {
+                                if (groupMode) viewModel.toggleGroupRecipient(offer)
+                                else viewModel.connectAndSend(offer)
+                            }
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
+
+            if (groupMode && selectedPeerIds.isNotEmpty()) {
+                Button(
+                    onClick = { viewModel.startGroupTransfer(sortedDevices) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TapAccent, contentColor = TapInk),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Rounded.Groups, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Send to ${selectedPeerIds.size} devices", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
 
             // Fallback QR Button
             OutlinedButton(
@@ -147,7 +199,7 @@ fun DiscoveryScreen(viewModel: TransferViewModel) {
                     .height(50.dp),
                 shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText)
             ) {
                 Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = TapAccent)
                 Spacer(Modifier.width(8.dp))
@@ -160,13 +212,20 @@ fun DiscoveryScreen(viewModel: TransferViewModel) {
 }
 
 @Composable
-private fun DeviceCard(offer: SessionOffer, onSelect: () -> Unit) {
+private fun DeviceCard(
+    offer: SessionOffer,
+    isFavorite: Boolean,
+    groupMode: Boolean,
+    selected: Boolean,
+    onFavorite: () -> Unit,
+    onSelect: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(TapPanel)
-            .border(1.dp, TapBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, if (selected) TapAccent else TapBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -191,7 +250,7 @@ private fun DeviceCard(offer: SessionOffer, onSelect: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = offer.deviceName,
-                color = Color.White,
+                color = TapText,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -203,16 +262,33 @@ private fun DeviceCard(offer: SessionOffer, onSelect: () -> Unit) {
             )
         }
 
-        Button(
-            onClick = onSelect,
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = TapAccent,
-                contentColor = TapInk
-            ),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Text("Send", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Column(horizontalAlignment = Alignment.End) {
+            Row {
+                IconButton(onClick = onFavorite, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = "Favorite",
+                        tint = if (isFavorite) Color(0xFFFFC857) else TapMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (groupMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onSelect() },
+                    colors = CheckboxDefaults.colors(checkedColor = TapAccent, checkmarkColor = TapInk)
+                )
+            } else {
+                Button(
+                    onClick = onSelect,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TapAccent, contentColor = TapInk),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text("Send", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
         }
     }
 }

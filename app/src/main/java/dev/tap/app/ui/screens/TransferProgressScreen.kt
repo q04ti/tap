@@ -44,6 +44,8 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
     val context = LocalContext.current
     val anywhereState by viewModel.anywhereState.collectAsState()
     val progress by viewModel.anywhereProgress.collectAsState()
+    val directProgress by viewModel.clientProgress.collectAsState()
+    val groupState by viewModel.groupTransferState.collectAsState()
     val isPaused = viewModel.anywhereEngine.chunkTransport.isPaused
 
     // Sleek continuous interpolated progress animation
@@ -88,7 +90,51 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                 Spacer(Modifier.height(12.dp))
 
                 // 1. SENDER WAITING FOR RECIPIENT STATE
-                if (anywhereState is AnywhereEngineState.WaitingForPeer) {
+                if (groupState != null) {
+                    val group = groupState!!
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = TapPanel,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Groups, contentDescription = null, tint = TapAccent, modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("Group transfer", color = TapText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (group.currentPeerName.isBlank()) "Finished ${group.completedPeers} recipients"
+                                        else "Sending to ${group.currentPeerName}",
+                                        color = TapMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                "Recipient ${group.currentPeerIndex} of ${group.totalPeers}",
+                                color = TapText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { directProgress.percentComplete() },
+                                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                                color = TapAccent,
+                                trackColor = TapPanelLight
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "${group.completedPeers} complete • ${group.failedPeers} failed • ${directProgress.formattedPercent()}",
+                                color = TapMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                } else if (anywhereState is AnywhereEngineState.WaitingForPeer) {
                     val waiting = anywhereState as AnywhereEngineState.WaitingForPeer
                     val qrBitmap = remember(waiting.sessionCode) {
                         QrCodeGenerator.generateQrBitmap("https://tap.dev/s/${waiting.sessionCode}", 500, 500)
@@ -138,7 +184,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                         fontFamily = AnthropicSerifDisplay,
                                         fontSize = 32.sp,
                                         fontWeight = FontWeight.Black,
-                                        color = Color.White,
+                                        color = TapText,
                                         letterSpacing = 2.sp
                                     )
                                     Spacer(Modifier.width(10.dp))
@@ -231,7 +277,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                     fontFamily = AnthropicSerifDisplay,
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = TapText
                                 )
 
                                 Spacer(Modifier.height(4.dp))
@@ -266,7 +312,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                         Spacer(Modifier.height(6.dp))
                                         Text(
                                             text = peer.sasCode,
-                                            color = Color.White,
+                                            color = TapText,
                                             fontSize = 34.sp,
                                             fontWeight = FontWeight.Black,
                                             letterSpacing = 4.sp,
@@ -319,7 +365,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                         ) {
                             Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = TapRed, modifier = Modifier.size(36.dp))
                             Spacer(Modifier.height(10.dp))
-                            Text("Connection Failed", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = AnthropicSerifDisplay)
+                            Text("Connection Failed", color = TapText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = AnthropicSerifDisplay)
                             Spacer(Modifier.height(6.dp))
                             Text(err, color = TapMuted, fontSize = 13.sp, textAlign = TextAlign.Center, fontFamily = AnthropicSerifText)
                         }
@@ -362,7 +408,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                 else -> "Transferring"
                             }
 
-                            Text(peerTitle, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = AnthropicSerifDisplay)
+                            Text(peerTitle, color = TapText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = AnthropicSerifDisplay)
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (progress.totalFiles > 0) "${progress.currentFileIndex} of ${progress.totalFiles} files" else "Establishing secure link...",
@@ -387,7 +433,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("SECURITY CODE", color = TapMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                                         Spacer(Modifier.height(2.dp))
-                                        Text(sas, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                                        Text(sas, color = TapText, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                                         Spacer(Modifier.height(2.dp))
                                         Text("Confirm matching code on peer screen", color = TapMuted, fontSize = 10.sp)
                                     }
@@ -426,7 +472,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                     }
                                     Text(
                                         if (progress.isComplete) "Completed" else progress.currentFileName.ifBlank { "Preparing files..." },
-                                        color = Color.White,
+                                        color = TapText,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Medium,
                                         fontFamily = AnthropicSerifText,
@@ -483,7 +529,17 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
 
             // Bottom Action Controls
             Column(modifier = Modifier.padding(bottom = 16.dp)) {
-                if (progress.isComplete || anywhereState is AnywhereEngineState.Completed) {
+                if (groupState != null) {
+                    Button(
+                        onClick = {
+                            viewModel.cancelGroupTransfer()
+                            viewModel.navigateTo(TapScreen.Home)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TapPanel, contentColor = TapRed),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) { Text("Cancel Group Transfer", fontWeight = FontWeight.Bold) }
+                } else if (progress.isComplete || anywhereState is AnywhereEngineState.Completed) {
                     Button(
                         onClick = {
                             viewModel.cancelAnywhereTransfer()
@@ -498,18 +554,25 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                         Text("Done", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                 } else if (anywhereState is AnywhereEngineState.Error) {
-                    Button(
-                        onClick = {
-                            viewModel.cancelAnywhereTransfer()
-                            viewModel.navigateTo(TapScreen.Home)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = TapPanelLight, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        Text("Return Home", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.cancelAnywhereTransfer()
+                                viewModel.navigateTo(TapScreen.Home)
+                            },
+                            modifier = Modifier.weight(1f).height(50.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder)
+                        ) { Text("Home", color = TapMuted) }
+                        Button(
+                            onClick = { viewModel.retryLastTransfer() },
+                            colors = ButtonDefaults.buttonColors(containerColor = TapAccent, contentColor = TapInk),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.3f).height(50.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Retry", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
                     }
                 } else if (anywhereState is AnywhereEngineState.WaitingForPeer || anywhereState is AnywhereEngineState.PeerConnected) {
                     Button(
@@ -534,7 +597,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                             onClick = {
                                 if (isPaused) viewModel.resumeTransfer() else viewModel.pauseTransfer()
                             },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                             border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).height(48.dp)

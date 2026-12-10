@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import dev.tap.app.contacts.ContactCard
 import dev.tap.app.contacts.ContactCardRepository
 import dev.tap.app.discovery.nfc.NfcSessionExchange
@@ -77,7 +79,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            TapTheme {
+            val themeMode by viewModel.themeMode.collectAsState()
+            TapTheme(themeMode = themeMode) {
                 TapApp(viewModel = viewModel)
             }
         }

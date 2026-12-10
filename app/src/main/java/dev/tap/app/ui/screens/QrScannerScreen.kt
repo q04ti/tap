@@ -154,7 +154,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                 Text(
                     "Manual Code Entry",
                     fontFamily = AnthropicSerifDisplay,
-                    color = Color.White,
+                    color = TapText,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -174,8 +174,8 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         },
                         placeholder = { Text("TAP-XXXXXXXX or JSON", color = TapMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = TapText,
+                            unfocusedTextColor = TapText,
                             focusedBorderColor = TapAccent,
                             unfocusedBorderColor = TapBorder
                         ),
@@ -281,7 +281,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         Text(
                             "Camera Permission Needed",
                             fontFamily = AnthropicSerifDisplay,
-                            color = Color.White,
+                            color = TapText,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -330,7 +330,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White,
+                            tint = TapText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -338,7 +338,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                     Text(
                         "Scan QR",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -356,7 +356,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         Icon(
                             if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
                             contentDescription = "Flashlight",
-                            tint = if (isTorchOn) TapInk else Color.White,
+                            tint = if (isTorchOn) TapInk else TapText,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -407,7 +407,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         Text(
                             "Align QR code within the frame",
                             fontFamily = AnthropicSerifText,
-                            color = Color.White,
+                            color = TapText,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
@@ -418,7 +418,7 @@ fun QrScannerScreen(viewModel: TransferViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = TapPanel.copy(alpha = 0.9f),
-                            contentColor = Color.White
+                            contentColor = TapText
                         ),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         modifier = Modifier.fillMaxWidth().height(46.dp)

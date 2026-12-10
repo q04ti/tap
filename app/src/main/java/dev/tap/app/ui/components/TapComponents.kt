@@ -30,13 +30,15 @@ import dev.tap.app.transfer.SelectedFile
 import dev.tap.app.ui.theme.AnthropicSerifDisplay
 import dev.tap.app.ui.theme.AnthropicSerifText
 
-// MetroList-inspired refined palette
-val TapInk = Color(0xFF090A0E)
-val TapPanel = Color(0xFF13151B)
-val TapPanelLight = Color(0xFF1A1D24)
-val TapMuted = Color(0xFF8E939E)
-val TapAccent = Color(0xFFA3E635)
-val TapBorder = Color(0xFF1F242E)
+// Theme-aware MetroList palette. These accessors intentionally resolve from
+// MaterialTheme so every existing TAP screen responds to light/dark changes.
+val TapInk: Color @Composable get() = MaterialTheme.colorScheme.background
+val TapPanel: Color @Composable get() = MaterialTheme.colorScheme.surface
+val TapPanelLight: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
+val TapMuted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+val TapAccent: Color @Composable get() = MaterialTheme.colorScheme.primary
+val TapBorder: Color @Composable get() = MaterialTheme.colorScheme.outline
+val TapText: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 val TapRed = Color(0xFFF87171)
 val TapGreen = Color(0xFF4ADE80)
 
@@ -64,7 +66,7 @@ fun TapTopBar(
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White,
+                    tint = TapText,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -75,7 +77,7 @@ fun TapTopBar(
             Text(
                 text = title,
                 fontFamily = AnthropicSerifDisplay,
-                color = Color.White,
+                color = TapText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,
@@ -103,25 +105,26 @@ fun TapTopBar(
 fun StatusChip(
     label: String,
     active: Boolean = true,
-    accentColor: Color = TapAccent
+    accentColor: Color = Color.Unspecified
 ) {
+    val resolvedAccent = if (accentColor == Color.Unspecified) TapAccent else accentColor
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) accentColor.copy(alpha = 0.12f) else TapPanelLight)
+            .background(if (active) resolvedAccent.copy(alpha = 0.12f) else TapPanelLight)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(if (active) accentColor else TapMuted)
+            .background(if (active) resolvedAccent else TapMuted)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (active) Color.White else TapMuted,
+            color = if (active) TapText else TapMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
@@ -187,7 +190,7 @@ fun MetroBottomBar(
                     Text(
                         text = label,
                         fontFamily = AnthropicSerifDisplay,
-                        color = if (selected) Color.White else TapMuted,
+                        color = if (selected) TapText else TapMuted,
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                     )
@@ -221,7 +224,7 @@ fun TapButton(
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (isPrimary) TapAccent else TapPanel,
-            contentColor = if (isPrimary) TapInk else Color.White,
+            contentColor = if (isPrimary) TapInk else TapText,
             disabledContainerColor = TapPanel.copy(alpha = 0.5f),
             disabledContentColor = TapMuted
         )
@@ -334,7 +337,7 @@ fun FileCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = file.name,
-                color = Color.White,
+                color = TapText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -375,7 +378,7 @@ fun ActionTile(
         border = BorderStroke(1.dp, TapBorder),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = TapPanel,
-            contentColor = Color.White
+            contentColor = TapText
         ),
         contentPadding = PaddingValues(6.dp)
     ) {

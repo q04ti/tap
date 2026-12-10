@@ -95,7 +95,7 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                 // Show QR Code for peer to scan
                 Text(
                     "Scan to Connect (TAP-to-TAP)",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -137,7 +137,7 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                         colors = CardDefaults.cardColors(containerColor = TapPanel)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Receiver IP: ${offer.hostAddress}:${offer.port}", color = Color.White, fontSize = 14.sp)
+                            Text("Receiver IP: ${offer.hostAddress}:${offer.port}", color = TapText, fontSize = 14.sp)
                             Spacer(Modifier.height(4.dp))
                             Text("Session: ${offer.sessionId.take(12)}...", color = TapMuted, fontSize = 12.sp)
                         }
@@ -148,7 +148,7 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                 // Local Web Server (No app needed for receiver!)
                 Text(
                     "Local Web Sharing",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -175,7 +175,7 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("HTTP SERVER RUNNING", color = TapAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             Spacer(Modifier.height(8.dp))
-                            Text(httpUrl, color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                            Text(httpUrl, color = TapText, fontWeight = FontWeight.Black, fontSize = 20.sp)
                             Spacer(Modifier.height(6.dp))
                             Text("Point recipient's camera or browser to this URL", color = TapMuted, fontSize = 12.sp)
 
@@ -212,7 +212,7 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                 // Direct IP / Payload Connect
                 Text(
                     "Connect to Receiver",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -232,8 +232,8 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                     label = { Text("Receiver IP Address", color = TapMuted) },
                     placeholder = { Text("192.168.1.100", color = TapMuted) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = TapText,
+                        unfocusedTextColor = TapText,
                         focusedBorderColor = TapAccent,
                         unfocusedBorderColor = TapBorder
                     ),
@@ -248,8 +248,8 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                     onValueChange = { targetPort = it },
                     label = { Text("Port", color = TapMuted) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = TapText,
+                        unfocusedTextColor = TapText,
                         focusedBorderColor = TapAccent,
                         unfocusedBorderColor = TapBorder
                     ),
@@ -270,8 +270,8 @@ fun QrConnectScreen(viewModel: TransferViewModel) {
                     },
                     label = { Text("Or Paste QR Payload", color = TapMuted) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = TapText,
+                        unfocusedTextColor = TapText,
                         focusedBorderColor = TapAccent,
                         unfocusedBorderColor = TapBorder
                     ),

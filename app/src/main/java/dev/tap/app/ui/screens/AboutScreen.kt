@@ -61,7 +61,7 @@ fun AboutScreen(viewModel: TransferViewModel) {
 
             Text(
                 "TAP",
-                color = Color.White,
+                color = TapText,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 4.sp
@@ -80,7 +80,7 @@ fun AboutScreen(viewModel: TransferViewModel) {
                 colors = CardDefaults.cardColors(containerColor = TapPanel)
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Protocol Architecture", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Protocol Architecture", color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "TAP is built for privacy-first, serverless peer-to-peer sharing. Connections are bootstrapped via NFC proximity, Bluetooth Low Energy, or dynamic QR codes, then streamed at maximum wire speed across direct local Wi-Fi / IP channels.",
                         color = TapMuted,
@@ -97,7 +97,7 @@ fun AboutScreen(viewModel: TransferViewModel) {
                 colors = CardDefaults.cardColors(containerColor = TapPanel)
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Privacy & Security Principles", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Privacy & Security Principles", color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text("• Zero User Accounts: No signups, tracking IDs, or passwords.", color = TapMuted, fontSize = 13.sp)
                     Text("• Zero Cloud Relay: File bytes never touch external servers.", color = TapMuted, fontSize = 13.sp)
                     Text("• Authenticated Key Exchange: Ephemeral ECDH secp256r1 keys.", color = TapMuted, fontSize = 13.sp)
@@ -113,7 +113,7 @@ fun AboutScreen(viewModel: TransferViewModel) {
                 colors = CardDefaults.cardColors(containerColor = TapPanel)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text("Protocol Version", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Protocol Version", color = TapText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text("Version ${TapProtocol.PROTOCOL_VERSION} • Port ${TapProtocol.DEFAULT_PORT}", color = TapMuted, fontSize = 12.sp)
                 }
             }

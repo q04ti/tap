@@ -48,12 +48,12 @@ fun NfcCardWriterScreen(viewModel: TransferViewModel) {
                     viewModel.resetNfcWriteState()
                     viewModel.navigateBack()
                 }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TapText)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Write NFC Contact Tag",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -71,7 +71,7 @@ fun NfcCardWriterScreen(viewModel: TransferViewModel) {
                     Spacer(Modifier.height(32.dp))
                     Text(
                         "Hold Against NFC Tag",
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -108,7 +108,7 @@ fun NfcCardWriterScreen(viewModel: TransferViewModel) {
                     Spacer(Modifier.height(32.dp))
                     Text(
                         "Writing NDEF Record...",
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -132,7 +132,7 @@ fun NfcCardWriterScreen(viewModel: TransferViewModel) {
                     Spacer(Modifier.height(24.dp))
                     Text(
                         "NFC Tag Ready!",
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -152,12 +152,12 @@ fun NfcCardWriterScreen(viewModel: TransferViewModel) {
                             .background(Color(0xFFE53935)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.PriorityHigh, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                        Icon(Icons.Rounded.PriorityHigh, contentDescription = null, tint = TapText, modifier = Modifier.size(44.dp))
                     }
                     Spacer(Modifier.height(24.dp))
                     Text(
                         "Write Failed",
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )

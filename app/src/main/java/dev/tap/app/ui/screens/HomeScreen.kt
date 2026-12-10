@@ -65,7 +65,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                 Text(
                     "Receive Files",
                     fontFamily = AnthropicSerifDisplay,
-                    color = Color.White,
+                    color = TapText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp
                 )
@@ -84,8 +84,8 @@ fun HomeScreen(viewModel: TransferViewModel) {
                         onValueChange = { receiveCodeInput = it.uppercase() },
                         placeholder = { Text("e.g. TAP-7K9M2Q4R", color = TapMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = TapText,
+                            unfocusedTextColor = TapText,
                             focusedBorderColor = TapAccent,
                             unfocusedBorderColor = TapBorder,
                             focusedContainerColor = TapPanelLight,
@@ -165,7 +165,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                     Text(
                         text = "TAP",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp
@@ -216,7 +216,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                 .clip(CircleShape)
                                 .background(TapPanel)
                         ) {
-                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR", tint = TapText, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(10.dp))
                         IconButton(
@@ -226,7 +226,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                 .clip(CircleShape)
                                 .background(TapPanel)
                         ) {
-                            Icon(Icons.Rounded.Tune, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Tune, contentDescription = "Settings", tint = TapText, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -299,13 +299,13 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                     .background(TapPanelLight),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = TapText, modifier = Modifier.size(20.dp))
                             }
                             Column {
                                 Text(
                                     "Receive",
                                     fontFamily = AnthropicSerifDisplay,
-                                    color = Color.White,
+                                    color = TapText,
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.5).sp
@@ -345,7 +345,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                 Text(
                                     text = state.sessionCode,
                                     fontFamily = AnthropicSerifDisplay,
-                                    color = Color.White,
+                                    color = TapText,
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 2.sp
@@ -365,7 +365,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                             clipboard.setPrimaryClip(ClipData.newPlainText("Share Link", state.shareLink))
                                             Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = TapPanelLight, contentColor = Color.White),
+                                        colors = ButtonDefaults.buttonColors(containerColor = TapPanelLight, contentColor = TapText),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -404,10 +404,10 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("TRANSFERRING", fontFamily = AnthropicSerifDisplay, color = TapAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                    Text(progress.formattedSpeed, fontFamily = AnthropicSerifText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(progress.formattedSpeed, fontFamily = AnthropicSerifText, color = TapText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                Text(progress.currentFileName, fontFamily = AnthropicSerifText, color = Color.White, fontSize = 13.sp, maxLines = 1)
+                                Text(progress.currentFileName, fontFamily = AnthropicSerifText, color = TapText, fontSize = 13.sp, maxLines = 1)
                                 Spacer(Modifier.height(8.dp))
                                 LinearProgressIndicator(
                                     progress = { progress.percent },
@@ -499,7 +499,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                             Text(
                                 "Proximity Ready",
                                 fontFamily = AnthropicSerifDisplay,
-                                color = Color.White,
+                                color = TapText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -526,7 +526,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                     Text(
                         "Activity",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp
@@ -573,13 +573,13 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                         Icon(
                                             if (isSender) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
                                             contentDescription = null,
-                                            tint = if (isSender) TapAccent else Color.White,
+                                            tint = if (isSender) TapAccent else TapText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(record.fileName, fontFamily = AnthropicSerifText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                        Text(record.fileName, fontFamily = AnthropicSerifText, color = TapText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                         Text(
                                             "${formatFileSize(record.fileSize)} • ${if (isSender) "Sent to " else "From "}${record.peerName}",
                                             fontFamily = AnthropicSerifText,
@@ -630,7 +630,7 @@ private fun QuickToolTile(
             Text(
                 title,
                 fontFamily = AnthropicSerifText,
-                color = Color.White,
+                color = TapText,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )

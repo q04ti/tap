@@ -11,6 +11,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +29,8 @@ import dev.tap.app.ui.viewmodels.TransferViewModel
 fun TransferCompleteScreen(viewModel: TransferViewModel) {
     val context = LocalContext.current
     val progress = viewModel.activeProgress
+    val groupState by viewModel.groupTransferState.collectAsState()
+    val groupSucceeded = groupState?.failedPeers == 0
 
     Surface(modifier = Modifier.fillMaxSize(), color = TapInk) {
         Column(
@@ -58,8 +62,8 @@ fun TransferCompleteScreen(viewModel: TransferViewModel) {
             Spacer(Modifier.height(28.dp))
 
             Text(
-                "Transfer Complete",
-                color = Color.White,
+                if (groupState == null || groupSucceeded) "Transfer Complete" else "Group Transfer Finished",
+                color = TapText,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -67,7 +71,8 @@ fun TransferCompleteScreen(viewModel: TransferViewModel) {
             Spacer(Modifier.height(8.dp))
 
             Text(
-                "All files verified with SHA-256 and saved safely.",
+                groupState?.let { "${it.completedPeers} of ${it.totalPeers} recipients completed successfully." }
+                    ?: "All files verified with SHA-256 and saved safely.",
                 color = TapMuted,
                 fontSize = 14.sp
             )
@@ -88,7 +93,17 @@ fun TransferCompleteScreen(viewModel: TransferViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Transferred Size", color = TapMuted, fontSize = 14.sp)
-                        Text(progress.formattedProgress(), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(progress.formattedProgress(), color = TapText, fontWeight = FontWeight.SemiBold)
+                    }
+                    groupState?.let { group ->
+                        HorizontalDivider(color = TapBorder)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Recipients", color = TapMuted, fontSize = 14.sp)
+                            Text("${group.completedPeers}/${group.totalPeers}", color = TapText, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     HorizontalDivider(color = TapBorder)
                     Row(
@@ -118,7 +133,7 @@ fun TransferCompleteScreen(viewModel: TransferViewModel) {
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText)
             ) {
                 Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = TapAccent)
                 Spacer(Modifier.width(8.dp))
@@ -131,7 +146,8 @@ fun TransferCompleteScreen(viewModel: TransferViewModel) {
             TapButton(
                 text = "Done",
                 onClick = {
-                    viewModel.clearFiles()
+                    viewModel.clearStagedAnywhereFiles()
+                    viewModel.clearGroupTransferState()
                     viewModel.navigateTo(TapScreen.Home)
                 },
                 isPrimary = true

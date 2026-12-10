@@ -61,7 +61,7 @@ fun ContactCardScreen(viewModel: TransferViewModel) {
                     Text(
                         "Contact QR",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -141,7 +141,7 @@ fun ContactCardScreen(viewModel: TransferViewModel) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White,
+                            tint = TapText,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -149,7 +149,7 @@ fun ContactCardScreen(viewModel: TransferViewModel) {
                     Text(
                         "Identity",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp
@@ -202,7 +202,7 @@ fun ContactCardScreen(viewModel: TransferViewModel) {
                                 Text(
                                     text = card.displayName.ifBlank { "Tap User" },
                                     fontFamily = AnthropicSerifDisplay,
-                                    color = Color.White,
+                                    color = TapText,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -344,7 +344,7 @@ fun ContactCardScreen(viewModel: TransferViewModel) {
                             Text(
                                 "Web active: $httpUrl",
                                 fontFamily = AnthropicSerifText,
-                                color = Color.White,
+                                color = TapText,
                                 fontSize = 12.sp,
                                 modifier = Modifier.weight(1f)
                             )
@@ -393,7 +393,7 @@ private fun ShareMethodGridTile(
                 Icon(
                     icon,
                     contentDescription = label,
-                    tint = if (active) TapInk else Color.White,
+                    tint = if (active) TapInk else TapText,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -420,7 +420,7 @@ private fun ContactDetailRow(icon: ImageVector, label: String, value: String, is
     ) {
         Icon(icon, contentDescription = label, tint = if (isIncluded) TapAccent else TapMuted, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(12.dp))
-        Text(value, fontFamily = AnthropicSerifText, color = if (isIncluded) Color.White else TapMuted, fontSize = 14.sp)
+        Text(value, fontFamily = AnthropicSerifText, color = if (isIncluded) TapText else TapMuted, fontSize = 14.sp)
         if (!isIncluded) {
             Spacer(Modifier.width(8.dp))
             Text("(Hidden)", color = Color(0xFFF87171), fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -463,7 +463,7 @@ private fun EditContactSheet(
             Text(
                 "Edit Contact Card",
                 fontFamily = AnthropicSerifDisplay,
-                color = Color.White,
+                color = TapText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -526,8 +526,8 @@ private fun TapInputField(label: String, value: String, onValueChange: (String) 
             value = value,
             onValueChange = onValueChange,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = TapText,
+                unfocusedTextColor = TapText,
                 focusedBorderColor = TapAccent,
                 unfocusedBorderColor = TapBorder,
                 focusedContainerColor = TapPanelLight,

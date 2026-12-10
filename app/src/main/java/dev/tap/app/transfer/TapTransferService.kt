@@ -12,9 +12,10 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import dev.tap.app.MainActivity
 import dev.tap.app.protocol.TransferState
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+enum class TransferNotificationAction { TOGGLE_PAUSE, CANCEL }
 
 /**
  * Foreground Service for TAP transfers.
@@ -35,6 +36,12 @@ class TapTransferService : Service() {
             ACTION_STOP_SERVICE -> {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
+            }
+            ACTION_CANCEL_TRANSFER -> {
+                _actions.tryEmit(TransferNotificationAction.CANCEL)
+            }
+            ACTION_TOGGLE_PAUSE -> {
+                _actions.tryEmit(TransferNotificationAction.TOGGLE_PAUSE)
             }
             ACTION_START_FOREGROUND -> {
                 val title = intent.getStringExtra(EXTRA_TITLE) ?: "TAP Transfer"
@@ -86,13 +93,23 @@ class TapTransferService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val cancelIntent = Intent(this, TapTransferService::class.java).apply {
-            action = ACTION_STOP_SERVICE
+        val pauseIntent = Intent(this, TapTransferService::class.java).apply {
+            action = ACTION_TOGGLE_PAUSE
         }
-        val pendingCancel = PendingIntent.getService(
+        val pendingPause = PendingIntent.getService(
             this,
-            1,
-            cancelIntent,
+            2,
+            pauseIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val transferCancelIntent = Intent(this, TapTransferService::class.java).apply {
+            action = ACTION_CANCEL_TRANSFER
+        }
+        val pendingTransferCancel = PendingIntent.getService(
+            this,
+            3,
+            transferCancelIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -103,7 +120,8 @@ class TapTransferService : Service() {
             .setOngoing(true)
             .setContentIntent(pendingOpen)
             .setProgress(maxProgress, progress, false)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", pendingCancel)
+            .addAction(android.R.drawable.ic_media_pause, "Pause / Resume", pendingPause)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", pendingTransferCancel)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -115,11 +133,16 @@ class TapTransferService : Service() {
         const val ACTION_START_FOREGROUND = "dev.tap.app.START_TRANSFER"
         const val ACTION_UPDATE_PROGRESS = "dev.tap.app.UPDATE_PROGRESS"
         const val ACTION_STOP_SERVICE = "dev.tap.app.STOP_TRANSFER"
+        const val ACTION_CANCEL_TRANSFER = "dev.tap.app.CANCEL_TRANSFER"
+        const val ACTION_TOGGLE_PAUSE = "dev.tap.app.TOGGLE_PAUSE_TRANSFER"
 
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_MESSAGE = "extra_message"
         const val EXTRA_PROGRESS = "extra_progress"
         const val EXTRA_TOTAL = "extra_total"
+
+        private val _actions = MutableSharedFlow<TransferNotificationAction>(extraBufferCapacity = 8)
+        val actions = _actions.asSharedFlow()
 
         fun start(context: Context, title: String, message: String) {
             val intent = Intent(context, TapTransferService::class.java).apply {

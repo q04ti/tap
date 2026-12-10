@@ -12,6 +12,7 @@ import dev.tap.app.history.data.TransferRecord
 import dev.tap.app.protocol.TransferDirection
 import dev.tap.app.protocol.TransferStatus
 import dev.tap.app.proximity.*
+import dev.tap.app.preferences.TapPreferencesRepository
 import dev.tap.app.webrtc.model.FileManifestDto
 import dev.tap.app.webrtc.model.SignalingPayload
 import dev.tap.app.webrtc.signaling.SignalingListener
@@ -68,7 +69,7 @@ class AnywhereTransferEngine(
     val scope: CoroutineScope
 ) : WebRtcConnectionListener, SignalingListener {
 
-    val deviceId = "tap_${UUID.randomUUID().toString().take(8)}"
+    val deviceId = TapPreferencesRepository.getInstance(context).deviceId
     val deviceName: String = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 
     val securityManager = TransferSecurityManager()
@@ -92,6 +93,9 @@ class AnywhereTransferEngine(
     private var remotePublicKeyBase64: String? = null
     private var remoteDeviceName: String = "Remote Device"
     private var remoteDeviceId: String = "receiver"
+
+    fun currentRemotePublicKeyBase64(): String? = remotePublicKeyBase64
+    fun currentRemoteDeviceId(): String = remoteDeviceId
 
     // Synchronization flags to eliminate race conditions
     private var isDataChannelReady = false
@@ -151,6 +155,7 @@ class AnywhereTransferEngine(
 
         isDataChannelReady = false
         isPeerAccepted = false
+        securityManager.beginSession()
 
         _engineState.value = AnywhereEngineState.CreatingSession("Initializing transfer network...")
 
@@ -213,6 +218,7 @@ class AnywhereTransferEngine(
 
         isDataChannelReady = false
         isPeerAccepted = false
+        securityManager.beginSession()
 
         scope.launch(Dispatchers.IO) {
             peerConnectionManager.createPeerConnection()
@@ -431,18 +437,22 @@ class AnywhereTransferEngine(
                     ProximityNdefRepository.clearProximitySession()
                     _engineState.value = AnywhereEngineState.Completed(count, bytes)
                     scope.launch {
-                        historyRepo.insert(
-                            TransferRecord(
-                                transferId = signalingClient.currentSessionId ?: UUID.randomUUID().toString(),
-                                fileName = if (count == 1) _stagedFiles.value.first().name else "$count files",
-                                fileSize = bytes,
-                                mimeType = "application/octet-stream",
-                                direction = TransferDirection.SENT,
-                                status = TransferStatus.COMPLETED,
-                                peerName = remoteDeviceName,
-                                connectionMethod = "WebRTC Anywhere"
+                        val baseTransferId = signalingClient.currentSessionId ?: UUID.randomUUID().toString()
+                        _stagedFiles.value.forEachIndexed { index, file ->
+                            historyRepo.insert(
+                                TransferRecord(
+                                    transferId = "${baseTransferId}_$index",
+                                    fileName = file.name,
+                                    fileSize = file.sizeBytes,
+                                    mimeType = file.mimeType,
+                                    direction = TransferDirection.SENT,
+                                    status = TransferStatus.COMPLETED,
+                                    peerName = remoteDeviceName,
+                                    connectionMethod = "WebRTC Anywhere",
+                                    filePath = file.uri.toString()
+                                )
                             )
-                        )
+                        }
                     }
                 },
                 onError = { err ->

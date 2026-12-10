@@ -158,14 +158,14 @@ fun BeamedContactDialog(
                         Icon(
                             if (isTwoWay) Icons.Rounded.SyncAlt else Icons.Rounded.ArrowDownward,
                             contentDescription = null,
-                            tint = if (isTwoWay) TapAccent else Color.White,
+                            tint = if (isTwoWay) TapAccent else TapText,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (isTwoWay) "CONTACTS EXCHANGED" else "CONTACT RECEIVED",
                             fontFamily = AnthropicSerifDisplay,
-                            color = if (isTwoWay) TapAccent else Color.White,
+                            color = if (isTwoWay) TapAccent else TapText,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -178,7 +178,7 @@ fun BeamedContactDialog(
                     Text(
                         text = card.displayName.ifBlank { "Tap Contact" },
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
@@ -263,7 +263,7 @@ fun BeamedContactDialog(
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                             border = BorderStroke(1.dp, TapBorder),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -343,7 +343,7 @@ private fun ContactItemRow(
                 Text(
                     text = value,
                     fontFamily = AnthropicSerifText,
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 13.sp,
                     maxLines = 1
                 )

@@ -1,4 +1,4 @@
-# TAP UNIVERSAL (v1.5.0) — Anywhere Transfer, MetroList Minimalist Design & Cross-Device Proximity Platform
+# TAP UNIVERSAL (v1.6.0) — Trusted Groups, Resend, Previews & Adaptive Themes
 
 TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (optimized for modern Samsung Galaxy devices and compatible down to Android 7.0 / API 24).
 
@@ -12,9 +12,9 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 - **Application Name**: TAP
 - **Application ID**: `dev.tap.app`
-- **Version**: `1.5` (VersionCode: `7`)
+- **Version**: `1.6` (VersionCode: `8`)
 - **Min SDK**: API 24 (Android 7.0 Nougat)
-- **Compile SDK**: API 36 (Android 15+)
+- **Compile SDK**: API 36 (Android 16)
 - **Target SDK**: API 36
 - **Universal Debug APK Location**: `app/build/outputs/apk/debug/app-universal-debug.apk`
 - **Release APK Location**: `app/build/outputs/apk/release/` (signed only when release signing variables are supplied)
@@ -23,9 +23,19 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 ---
 
-## 2. NEW in v1.5.0: True Anywhere File Transfer, NFC Connection Animation & MetroList UI
+## 2. NEW in v1.6.0: Complete Sharing Workflow Upgrade
 
-TAP v1.5.0 adds a synchronized NFC connection moment on both TAP phones: converging-device animation, haptic confirmation, peer and item details, and a matching SAS code before receiver consent.
+TAP v1.6.0 completes the everyday sharing workflow while preserving the synchronized NFC connection animation introduced in v1.5.
+
+- **Transfer history and resend**: sent files retain reusable content permissions where Android providers allow it and can be staged again directly from Activity.
+- **Favorite and trusted devices**: favorite peers sort first; verified devices can be remembered locally without bypassing the rotating security-code check.
+- **Group sharing**: select multiple nearby recipients and send sequentially with per-recipient progress and failure accounting.
+- **Pause, resume, retry, and background controls**: the transfer screen and foreground notification expose controls, and failed Anywhere transfers can retry without selecting files again.
+- **Browser QR receiving**: staged files can start a token-protected local browser session directly from the picker.
+- **Photo and video previews**: inspect staged images and play staged videos before sending.
+- **Visibility controls**: choose Everyone, Trusted only, or Hidden; explicit QR/pairing remains available without public nearby advertising.
+- **Verified confirmations**: first-time receivers must explicitly confirm that the SAS security codes match before accepting and may pin the peer identity.
+- **Adaptive appearance**: System, Light, and Dark themes now drive the full TAP palette, with refined screen transitions.
 
 ### 1. True Anywhere File Transfer (Across Any Network)
 - **WebRTC DataChannels**: Peer-to-peer encrypted binary data streaming across different networks:
@@ -49,7 +59,7 @@ TAP v1.5.0 adds a synchronized NFC connection moment on both TAP phones: converg
   3. **Identity (`ContactCardScreen`)**: Personal digital contact card with field privacy controls.
   4. **Settings (`SettingsScreen`)**: Custom COTURN server setup, signaling preferences, and hardware diagnostics.
 
-### 3. Preserved Features (100% Intact & Verified)
+### 3. Preserved Features
 - **Physical Tap to Share**: Passive HCE Type 4 NFC tag emulation for instant physical phone-to-phone pairing.
 - **Zero-Install Web Fallback**: NDEF URI multi-record dispatch allows non-TAP devices (e.g. iPhones) to download shared files in browser.
 - **Digital Contact Card**: RFC 2426/6350 vCard generation with field privacy controls.
@@ -106,7 +116,7 @@ TAP v1.5.0 adds a synchronized NFC connection moment on both TAP phones: converg
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
-**Results**: **48 unit tests executed, 0 failures, 0 errors (100% pass rate)**:
+**Results**: **51 unit tests executed, 0 failures, 0 errors**:
 - `WebRtcAnywhereTest`: 7 tests (Signaling payload serialization, session code formatting, manifest encoding, TURN ephemeral credential derivation, chunk frame header encoding/decoding, streaming SHA-256).
 - `ProximitySharingTest`: 13 tests (ECDH rotation, SAS matching, AES-GCM chunking, handshake state machine, SHA-256 integrity, NDEF repository, offer/response round-trip).
 - `TapHostApduServiceTest`: 8 tests (ISO 7816-4 APDUs, Select AID, CC file, NDEF file read, proximity payload injection).
@@ -116,6 +126,7 @@ TAP v1.5.0 adds a synchronized NFC connection moment on both TAP phones: converg
 - `TapProtocolTest`: 3 tests (JSON serialization).
 - `SelectedFileTest`: 2 tests (File sizing and formatting).
 - `LocalHttpServerTest`: 2 tests (exact session-token validation and authenticated download-link generation).
+- `TapPreferencesRepositoryTest`: 3 tests (favorite-name normalization and nearby visibility policy).
 
 ### Compiling APKs
 ```bash

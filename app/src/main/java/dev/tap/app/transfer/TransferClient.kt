@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.*
 import java.net.InetSocketAddress
@@ -30,6 +31,8 @@ class TransferClient(
     private val historyRepo: TransferHistoryRepository
 ) {
     private var activeSocket: Socket? = null
+    @Volatile var isPaused: Boolean = false
+        private set
 
     private val _progress = MutableStateFlow(TransferProgress())
     val progress: StateFlow<TransferProgress> = _progress.asStateFlow()
@@ -162,6 +165,9 @@ class TransferClient(
                 var offset = 0L
 
                 while (coroutineContext.isActive) {
+                    while (isPaused && coroutineContext.isActive) {
+                        delay(100)
+                    }
                     val bytesRead = stream.read(buffer)
                     if (bytesRead == -1) break
 
@@ -242,8 +248,13 @@ class TransferClient(
     }
 
     fun cancel() {
+        isPaused = false
         try { activeSocket?.close() } catch (_: Exception) {}
         activeSocket = null
         _progress.value = _progress.value.copy(state = TransferState.CANCELLED)
     }
+
+    fun pause() { isPaused = true }
+
+    fun resume() { isPaused = false }
 }

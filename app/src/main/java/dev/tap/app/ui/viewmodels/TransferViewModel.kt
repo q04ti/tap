@@ -1,12 +1,15 @@
 package dev.tap.app.ui.viewmodels
 
 import android.app.Application
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.nfc.Tag
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.net.toUri
 import dev.tap.app.capabilities.CompatibilityEngine
 import dev.tap.app.capabilities.DeviceCapabilities
 import dev.tap.app.contacts.ContactCard
@@ -21,6 +24,9 @@ import dev.tap.app.history.data.TransferRecord
 import dev.tap.app.native.NativeSharingAdapter
 import dev.tap.app.navigation.TapScreen
 import dev.tap.app.nfc.NfcCapabilities
+import dev.tap.app.preferences.DeviceVisibility
+import dev.tap.app.preferences.TapPreferencesRepository
+import dev.tap.app.preferences.ThemeMode
 import dev.tap.app.protocol.*
 import dev.tap.app.security.SessionManager
 import dev.tap.app.security.TapSession
@@ -28,12 +34,24 @@ import dev.tap.app.transfer.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class BeamedContactEvent(
     val card: ContactCard,
     val isTwoWay: Boolean
 )
+
+data class GroupTransferState(
+    val totalPeers: Int,
+    val currentPeerIndex: Int = 0,
+    val completedPeers: Int = 0,
+    val failedPeers: Int = 0,
+    val currentPeerName: String = ""
+)
+
+private enum class LastTransferAction { ANYWHERE_SEND, ANYWHERE_JOIN, DIRECT }
 
 sealed class NfcWriteUiState {
     object Idle : NfcWriteUiState()
@@ -60,6 +78,11 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     private val transferClient = TransferClient(application, sessionManager, historyRepo)
     private val localHttpServer = LocalHttpServer(application)
     private val contactRepo = ContactCardRepository.getInstance(application)
+    val preferencesRepo = TapPreferencesRepository.getInstance(application)
+    val themeMode = preferencesRepo.themeMode
+    val deviceVisibility = preferencesRepo.deviceVisibility
+    val favoriteDeviceNames = preferencesRepo.favoriteNames
+    val trustedDeviceIds = preferencesRepo.trustedDeviceIds
     val proximityEngine = dev.tap.app.proximity.ProximitySharingEngine(application)
     val stagedProximityFiles = proximityEngine.stagedFiles
     val proximityEngineState = proximityEngine.engineState
@@ -79,26 +102,49 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
     val stagedAnywhereFiles = anywhereEngine.stagedFiles
     val isInternetAvailable: Boolean get() = anywhereEngine.isInternetAvailable
 
+    private var lastJoinCode: String? = null
+    private var lastDirectOffer: SessionOffer? = null
+    private var lastTransferAction: LastTransferAction? = null
+
     fun stageAnywhereUris(uris: List<Uri>) {
+        uris.forEach { uri ->
+            try {
+                getApplication<Application>().contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+                // Some providers only grant a one-shot URI; it still works for this session.
+            }
+        }
         anywhereEngine.stageUris(uris)
         proximityEngine.stageUris(uris)
+        addFiles(uris)
     }
 
     fun removeStagedAnywhereFile(file: dev.tap.app.proximity.ProximityFile) {
         anywhereEngine.removeStagedFile(file)
         proximityEngine.removeStagedFile(file)
+        _selectedFiles.value = _selectedFiles.value.filterNot { it.uri == file.uri }
     }
 
     fun clearStagedAnywhereFiles() {
         anywhereEngine.clearStagedFiles()
         proximityEngine.clearStagedFiles()
+        _selectedFiles.value = emptyList()
     }
 
     fun startAnywhereShare() {
+        _mode.value = "Send"
+        lastJoinCode = null
+        lastTransferAction = LastTransferAction.ANYWHERE_SEND
         anywhereEngine.startAnywhereShare()
     }
 
     fun joinAnywhereShare(codeOrId: String) {
+        _mode.value = "Receive"
+        lastJoinCode = codeOrId
+        lastTransferAction = LastTransferAction.ANYWHERE_JOIN
         anywhereEngine.joinAnywhereShare(codeOrId)
     }
 
@@ -106,20 +152,45 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         anywhereEngine.respondToTransferConsent(accepted)
     }
 
+    fun respondToVerifiedTransferConsent(accepted: Boolean, rememberPeer: Boolean) {
+        if (accepted && rememberPeer) {
+            preferencesRepo.trustDevice(anywhereEngine.currentRemoteDeviceId())
+        }
+        anywhereEngine.respondToTransferConsent(accepted)
+    }
+
+    fun isCurrentPeerTrusted(): Boolean = preferencesRepo.isTrustedDevice(anywhereEngine.currentRemoteDeviceId())
+
     fun pauseTransfer() {
         anywhereEngine.pauseTransfer()
+        transferClient.pause()
     }
 
     fun resumeTransfer() {
         anywhereEngine.resumeTransfer()
+        transferClient.resume()
     }
 
     fun cancelAnywhereTransfer() {
+        if (_groupTransferState.value != null) {
+            cancelGroupTransfer()
+            return
+        }
         anywhereEngine.cancelActiveTransfer()
     }
 
     fun startOfflineNearbyShare() {
         anywhereEngine.startOfflineNearbyShare()
+    }
+
+    fun retryLastTransfer() {
+        anywhereEngine.cancelActiveTransfer()
+        when (lastTransferAction) {
+            LastTransferAction.ANYWHERE_JOIN -> lastJoinCode?.let(anywhereEngine::joinAnywhereShare)
+            LastTransferAction.ANYWHERE_SEND -> anywhereEngine.startAnywhereShare()
+            LastTransferAction.DIRECT -> lastDirectOffer?.let(::connectAndSend)
+            else -> navigateTo(TapScreen.FilePicker)
+        }
     }
 
     fun stageProximityUris(uris: List<Uri>) {
@@ -288,6 +359,89 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         _isReceiveModeActive.value = active
     }
 
+    private val _selectedGroupPeerIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedGroupPeerIds: StateFlow<Set<String>> = _selectedGroupPeerIds.asStateFlow()
+
+    private val _groupTransferState = MutableStateFlow<GroupTransferState?>(null)
+    val groupTransferState: StateFlow<GroupTransferState?> = _groupTransferState.asStateFlow()
+    private var groupTransferJob: Job? = null
+
+    private val _userMessage = MutableStateFlow<String?>(null)
+    val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
+
+    fun clearUserMessage() { _userMessage.value = null }
+
+    fun peerKey(offer: SessionOffer): String = offer.publicKeyBase64.ifBlank {
+        "${offer.deviceName}|${offer.hostAddress}"
+    }
+
+    fun toggleGroupRecipient(offer: SessionOffer) {
+        val key = peerKey(offer)
+        _selectedGroupPeerIds.value = _selectedGroupPeerIds.value.toMutableSet().apply {
+            if (!add(key)) remove(key)
+        }
+    }
+
+    fun clearGroupRecipients() { _selectedGroupPeerIds.value = emptySet() }
+    fun clearGroupTransferState() { _groupTransferState.value = null }
+
+    fun startGroupTransfer(offers: List<SessionOffer>) {
+        _mode.value = "Send"
+        val recipients = offers.filter { peerKey(it) in _selectedGroupPeerIds.value }
+        if (recipients.isEmpty()) {
+            _userMessage.value = "Select at least one nearby device."
+            return
+        }
+        if (_selectedFiles.value.isEmpty()) {
+            _userMessage.value = "The selected files are no longer available."
+            return
+        }
+
+        navigateTo(TapScreen.TransferProgress)
+        groupTransferJob?.cancel()
+        groupTransferJob = viewModelScope.launch {
+            var completed = 0
+            var failed = 0
+            recipients.forEachIndexed { index, offer ->
+                if (!isActive) return@launch
+                _groupTransferState.value = GroupTransferState(
+                    totalPeers = recipients.size,
+                    currentPeerIndex = index + 1,
+                    completedPeers = completed,
+                    failedPeers = failed,
+                    currentPeerName = offer.deviceName
+                )
+                val session = sessionManager.createSession(deviceName, offer.connectionMethod)
+                transferClient.sendFiles(
+                    host = offer.hostAddress.ifBlank { "127.0.0.1" },
+                    port = offer.port,
+                    sessionId = session.sessionId,
+                    senderName = deviceName,
+                    files = _selectedFiles.value
+                )
+                if (clientProgress.value.state == TransferState.COMPLETE) completed++ else failed++
+            }
+            _groupTransferState.value = GroupTransferState(
+                totalPeers = recipients.size,
+                currentPeerIndex = recipients.size,
+                completedPeers = completed,
+                failedPeers = failed
+            )
+            _selectedGroupPeerIds.value = emptySet()
+            groupTransferJob = null
+            navigateTo(TapScreen.TransferComplete)
+        }
+    }
+
+    fun cancelGroupTransfer() {
+        groupTransferJob?.cancel()
+        groupTransferJob = null
+        transferClient.cancel()
+        _groupTransferState.value = null
+        _selectedGroupPeerIds.value = emptySet()
+        TapTransferService.stop(getApplication())
+    }
+
     // Pending incoming request on receiver
     val pendingIncomingRequest: StateFlow<TransferRequest?> = transferServer.pendingRequest
 
@@ -299,16 +453,23 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             serverProgress.collect { prog ->
                 when (prog.state) {
+                    TransferState.CONNECTING, TransferState.VERIFYING, TransferState.AWAITING_ACCEPTANCE -> {
+                        TapTransferService.start(getApplication(), "Receiving files...", "Preparing secure transfer")
+                    }
                     TransferState.TRANSFERRING -> {
-                        TapTransferService.start(
+                        TapTransferService.updateProgress(
                             getApplication(),
                             "Receiving files...",
-                            "${prog.currentFileName} (${prog.formattedPercent()})"
+                            "${prog.currentFileName} (${prog.formattedPercent()})",
+                            (prog.percentComplete() * 100).toInt(),
+                            100
                         )
                     }
                     TransferState.COMPLETE -> {
                         TapTransferService.stop(getApplication())
-                        navigateTo(TapScreen.TransferComplete)
+                        if (_groupTransferState.value == null) {
+                            navigateTo(TapScreen.TransferComplete)
+                        }
                     }
                     TransferState.FAILED, TransferState.CANCELLED -> {
                         TapTransferService.stop(getApplication())
@@ -322,16 +483,23 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             clientProgress.collect { prog ->
                 when (prog.state) {
+                    TransferState.CONNECTING, TransferState.VERIFYING, TransferState.AWAITING_ACCEPTANCE -> {
+                        TapTransferService.start(getApplication(), "Sending files...", "Preparing secure transfer")
+                    }
                     TransferState.TRANSFERRING -> {
-                        TapTransferService.start(
+                        TapTransferService.updateProgress(
                             getApplication(),
                             "Sending files...",
-                            "${prog.currentFileName} (${prog.formattedPercent()})"
+                            "${prog.currentFileName} (${prog.formattedPercent()})",
+                            (prog.percentComplete() * 100).toInt(),
+                            100
                         )
                     }
                     TransferState.COMPLETE -> {
                         TapTransferService.stop(getApplication())
-                        navigateTo(TapScreen.TransferComplete)
+                        if (_groupTransferState.value == null) {
+                            navigateTo(TapScreen.TransferComplete)
+                        }
                     }
                     TransferState.FAILED, TransferState.CANCELLED -> {
                         TapTransferService.stop(getApplication())
@@ -366,6 +534,44 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                         navigateTo(TapScreen.TransferComplete)
                     }
                     else -> {}
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            anywhereProgress.collect { prog ->
+                if (prog.totalBytes > 0 && !prog.isComplete && prog.error == null) {
+                    TapTransferService.start(
+                        getApplication(),
+                        if (mode.value == "Send") "Sending files..." else "Receiving files...",
+                        prog.currentFileName.ifBlank { "Encrypted transfer in progress" }
+                    )
+                    TapTransferService.updateProgress(
+                        getApplication(),
+                        if (mode.value == "Send") "Sending files..." else "Receiving files...",
+                        prog.currentFileName,
+                        (prog.percent * 100).toInt(),
+                        100
+                    )
+                } else if (prog.isComplete || prog.error != null) {
+                    TapTransferService.stop(getApplication())
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            TapTransferService.actions.collect { action ->
+                when (action) {
+                    TransferNotificationAction.TOGGLE_PAUSE -> {
+                        if (anywhereEngine.chunkTransport.isPaused || transferClient.isPaused) resumeTransfer() else pauseTransfer()
+                    }
+                    TransferNotificationAction.CANCEL -> {
+                        cancelAnywhereTransfer()
+                        transferClient.cancel()
+                        transferServer.stop()
+                        TapTransferService.stop(getApplication())
+                        navigateTo(TapScreen.Home)
+                    }
                 }
             }
         }
@@ -489,8 +695,11 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
 
             // Start TCP server
             transferServer.start(viewModelScope)
-            // Broadcast via BLE
-            discoveryManager.startAdvertising(offer)
+            // Explicit QR/code receiving always works. Nearby broadcasting only
+            // happens when the user has chosen public visibility.
+            if (TapPreferencesRepository.shouldAdvertiseNearby(deviceVisibility.value)) {
+                discoveryManager.startAdvertising(offer)
+            }
         }
     }
 
@@ -526,6 +735,9 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
 
     // Sender initiation
     fun connectAndSend(offer: SessionOffer) {
+        _mode.value = "Send"
+        lastDirectOffer = offer
+        lastTransferAction = LastTransferAction.DIRECT
         viewModelScope.launch {
             val session = sessionManager.createSession(deviceName, offer.connectionMethod)
             _activeSession.value = session
@@ -540,6 +752,41 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                 files = _selectedFiles.value
             )
         }
+    }
+
+    fun startNearbyDiscovery(activity: Activity) {
+        discoveryManager.startListeningForNearby(activity, viewModelScope)
+    }
+
+    fun stopNearbyDiscovery(activity: Activity?) {
+        discoveryManager.stopAll(activity)
+    }
+
+    fun toggleFavorite(offer: SessionOffer) = preferencesRepo.toggleFavorite(offer.deviceName)
+    fun isFavorite(offer: SessionOffer): Boolean = preferencesRepo.isFavorite(offer.deviceName)
+    fun setThemeMode(mode: ThemeMode) = preferencesRepo.setThemeMode(mode)
+
+    fun setDeviceVisibility(visibility: DeviceVisibility) {
+        preferencesRepo.setDeviceVisibility(visibility)
+        if (visibility == DeviceVisibility.HIDDEN) deactivateBeam()
+    }
+
+    fun clearTrustedDevices() = preferencesRepo.clearTrustedDevices()
+
+    fun resendFromHistory(record: TransferRecord) {
+        val source = record.filePath
+        if (source.isNullOrBlank()) {
+            _userMessage.value = "This older history item has no reusable source file."
+            return
+        }
+        val uri = source.toUri()
+        if (SelectedFile.fromUri(getApplication(), uri) == null) {
+            _userMessage.value = "The original file is no longer accessible."
+            return
+        }
+        clearStagedAnywhereFiles()
+        stageAnywhereUris(listOf(uri))
+        navigateTo(TapScreen.FilePicker)
     }
 
     // Native Sharesheet Integration

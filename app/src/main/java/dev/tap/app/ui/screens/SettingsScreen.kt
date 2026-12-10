@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tap.app.navigation.TapScreen
+import dev.tap.app.preferences.DeviceVisibility
+import dev.tap.app.preferences.ThemeMode
 import dev.tap.app.ui.components.*
 import dev.tap.app.ui.theme.AnthropicSerifDisplay
 import dev.tap.app.ui.theme.AnthropicSerifText
@@ -34,6 +36,9 @@ fun SettingsScreen(viewModel: TransferViewModel) {
     val turnProvider = viewModel.anywhereEngine.turnConfigProvider
     val signalingClient = viewModel.anywhereEngine.signalingClient
     val isBackgroundNfc by viewModel.isBackgroundTapSharing.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
+    val visibility by viewModel.deviceVisibility.collectAsState()
+    val trustedPeers by viewModel.trustedDeviceIds.collectAsState()
 
     var customTurnEnabled by remember { mutableStateOf(turnProvider.isCustomTurnEnabled()) }
     var turnHost by remember { mutableStateOf(turnProvider.getTurnHost()) }
@@ -48,7 +53,7 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                 Text(
                     "Clear Transfer History",
                     fontFamily = AnthropicSerifDisplay,
-                    color = Color.White,
+                    color = TapText,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -67,7 +72,7 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                         showClearHistoryDialog = false
                         Toast.makeText(context, "History cleared", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TapRed, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = TapRed, contentColor = TapText),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Clear All", fontFamily = AnthropicSerifDisplay, fontWeight = FontWeight.Bold)
@@ -105,7 +110,7 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                     Text(
                         "Settings",
                         fontFamily = AnthropicSerifDisplay,
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp
@@ -139,7 +144,106 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Device Name", fontFamily = AnthropicSerifText, color = TapMuted, fontSize = 11.sp)
                             Spacer(Modifier.height(2.dp))
-                            Text(viewModel.deviceName, fontFamily = AnthropicSerifDisplay, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(viewModel.deviceName, fontFamily = AnthropicSerifDisplay, color = TapText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                SettingsSectionTitle("APPEARANCE")
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = TapPanel,
+                    border = BorderStroke(1.dp, TapBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Theme", color = TapText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(mode.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = TapAccent,
+                                        selectedLabelColor = TapInk,
+                                        labelColor = TapMuted
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = themeMode == mode,
+                                        borderColor = TapBorder,
+                                        selectedBorderColor = TapAccent
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                SettingsSectionTitle("PRIVACY & TRUST")
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = TapPanel,
+                    border = BorderStroke(1.dp, TapBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Device visibility", color = TapText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("QR and pairing codes remain available in every mode", color = TapMuted, fontSize = 11.sp)
+                        Spacer(Modifier.height(8.dp))
+                        DeviceVisibility.entries.forEach { option ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.setDeviceVisibility(option) }
+                                    .padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = visibility == option,
+                                    onClick = { viewModel.setDeviceVisibility(option) },
+                                    colors = RadioButtonDefaults.colors(selectedColor = TapAccent)
+                                )
+                                Column {
+                                    Text(
+                                        when (option) {
+                                            DeviceVisibility.EVERYONE -> "Everyone nearby"
+                                            DeviceVisibility.TRUSTED_ONLY -> "Trusted devices only"
+                                            DeviceVisibility.HIDDEN -> "Hidden"
+                                        },
+                                        color = TapText,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        when (option) {
+                                            DeviceVisibility.EVERYONE -> "Advertise over nearby discovery"
+                                            DeviceVisibility.TRUSTED_ONLY -> "No public broadcast; connect explicitly"
+                                            DeviceVisibility.HIDDEN -> "Disable nearby and background visibility"
+                                        },
+                                        color = TapMuted,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = TapBorder, modifier = Modifier.padding(vertical = 10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = TapGreen, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Trusted devices", color = TapText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${trustedPeers.size} remembered devices", color = TapMuted, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = { viewModel.clearTrustedDevices() }, enabled = trustedPeers.isNotEmpty()) {
+                                Text("Clear", color = if (trustedPeers.isNotEmpty()) TapRed else TapMuted)
+                            }
                         }
                     }
                 }
@@ -164,7 +268,7 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                                 Text(
                                     "Background NFC Sharing",
                                     fontFamily = AnthropicSerifDisplay,
-                                    color = Color.White,
+                                    color = TapText,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -224,7 +328,7 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                                 Text(
                                     "Custom COTURN Relay",
                                     fontFamily = AnthropicSerifDisplay,
-                                    color = Color.White,
+                                    color = TapText,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -252,8 +356,8 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                                 placeholder = { Text("turn.yourdomain.com", color = TapMuted) },
                                 label = { Text("Host", color = TapMuted, fontSize = 11.sp) },
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
+                                    focusedTextColor = TapText,
+                                    unfocusedTextColor = TapText,
                                     focusedBorderColor = TapAccent,
                                     unfocusedBorderColor = TapBorder,
                                     focusedContainerColor = TapPanelLight,
@@ -273,8 +377,8 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                                     placeholder = { Text("3478", color = TapMuted) },
                                     label = { Text("Port", color = TapMuted, fontSize = 11.sp) },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
+                                        focusedTextColor = TapText,
+                                        unfocusedTextColor = TapText,
                                         focusedBorderColor = TapAccent,
                                         unfocusedBorderColor = TapBorder,
                                         focusedContainerColor = TapPanelLight,
@@ -291,8 +395,8 @@ fun SettingsScreen(viewModel: TransferViewModel) {
                                     placeholder = { Text("Secret", color = TapMuted) },
                                     label = { Text("Shared Secret", color = TapMuted, fontSize = 11.sp) },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White,
+                                        focusedTextColor = TapText,
+                                        unfocusedTextColor = TapText,
                                         focusedBorderColor = TapAccent,
                                         unfocusedBorderColor = TapBorder,
                                         focusedContainerColor = TapPanelLight,
@@ -398,7 +502,7 @@ private fun SettingsNavRow(
         Icon(icon, contentDescription = null, tint = TapAccent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontFamily = AnthropicSerifDisplay, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, fontFamily = AnthropicSerifDisplay, color = TapText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
             Text(subtitle, fontFamily = AnthropicSerifText, color = TapMuted, fontSize = 11.sp)
         }

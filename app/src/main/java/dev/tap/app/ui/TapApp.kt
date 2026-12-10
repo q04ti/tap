@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -34,7 +35,8 @@ fun TapApp(viewModel: TransferViewModel = viewModel()) {
         AnimatedContent(
             targetState = currentScreen,
             transitionSpec = {
-                fadeIn() togetherWith fadeOut()
+                (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 14 }) togetherWith
+                    (fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 20 })
             },
             label = "screenTransition"
         ) { screen ->

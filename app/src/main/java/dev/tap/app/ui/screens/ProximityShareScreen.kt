@@ -64,7 +64,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
     if (showDirectIpDialog) {
         AlertDialog(
             onDismissRequest = { showDirectIpDialog = false },
-            title = { Text("Enter Receiver IP Address", color = Color.White) },
+            title = { Text("Enter Receiver IP Address", color = TapText) },
             text = {
                 Column {
                     Text(
@@ -78,8 +78,8 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                         onValueChange = { targetIpInput = it },
                         placeholder = { Text("e.g. 192.168.1.15", color = TapMuted) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = TapText,
+                            unfocusedTextColor = TapText,
                             focusedBorderColor = TapAccent,
                             unfocusedBorderColor = TapBorder
                         ),
@@ -122,13 +122,13 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { viewModel.navigateBack() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TapText)
                 }
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
                         "Proximity File Sharing",
-                        color = Color.White,
+                        color = TapText,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -192,10 +192,10 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Security, contentDescription = null, tint = TapAccent)
                             Spacer(Modifier.width(8.dp))
-                            Text("Incoming Proximity Transfer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Incoming Proximity Transfer", color = TapText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("From: ${approval.offer.senderDeviceName}", color = Color.White, fontSize = 14.sp)
+                        Text("From: ${approval.offer.senderDeviceName}", color = TapText, fontSize = 14.sp)
                         Text("Files: ${approval.offer.files.size} (${ProximityFile.formatBytes(approval.offer.files.sumOf { it.sizeBytes })})", color = TapMuted, fontSize = 13.sp)
 
                         Spacer(Modifier.height(12.dp))
@@ -213,7 +213,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("VERIFICATION CODE", color = TapAccent, fontSize = 10.sp, fontWeight = FontWeight.Black)
                                 Spacer(Modifier.height(2.dp))
-                                Text(approval.sasCode, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                                Text(approval.sasCode, color = TapText, fontSize = 24.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                                 Spacer(Modifier.height(2.dp))
                                 Text("Confirm this identical code appears on sender device", color = TapMuted, fontSize = 10.sp)
                             }
@@ -260,7 +260,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                         ) {
                             Text(
                                 if (progress.isComplete) "Transfer Complete" else "Transferring: ${progress.currentFileName}",
-                                color = Color.White,
+                                color = TapText,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 maxLines = 1,
@@ -330,7 +330,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                             Icon(
                                 Icons.Rounded.Share,
                                 contentDescription = null,
-                                tint = if (quickShareReport.canDirectLaunch) TapInk else Color.White,
+                                tint = if (quickShareReport.canDirectLaunch) TapInk else TapText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -339,7 +339,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     "Quick Share Compatibility",
-                                    color = Color.White,
+                                    color = TapText,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -376,7 +376,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                     OutlinedButton(
                         onClick = { photoPicker.launch("image/*") },
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -388,7 +388,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                     OutlinedButton(
                         onClick = { docPicker.launch(arrayOf("application/pdf", "application/msword", "text/*", "application/zip", "*/*")) },
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -441,7 +441,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                                 modifier = Modifier.size(54.dp)
                             )
                             Spacer(Modifier.height(10.dp))
-                            Text("No files staged for proximity transfer", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text("No files staged for proximity transfer", color = TapText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Spacer(Modifier.height(4.dp))
                             Text("Pick photos, videos, or documents to share", color = TapMuted, fontSize = 12.sp)
                         }
@@ -506,7 +506,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             "Ready to Tap!",
-                                            color = Color.White,
+                                            color = TapText,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp
                                         )
@@ -534,7 +534,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("SAS VERIFICATION CODE", color = TapAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                            Text(sas, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                                            Text(sas, color = TapText, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                                             Text("Confirm matching code on receiver screen", color = TapMuted, fontSize = 9.sp)
                                         }
                                     }
@@ -597,7 +597,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                     // Secondary Option: Samsung Quick Share
                     OutlinedButton(
                         onClick = { viewModel.launchQuickShareHandoff() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -618,7 +618,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                     // Tertiary Option: TAP Direct IP Connect
                     OutlinedButton(
                         onClick = { showDirectIpDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -672,7 +672,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 if (isReceiverRunning) "Proximity Receiver Active" else "Proximity Receiver Inactive",
-                                color = Color.White,
+                                color = TapText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
@@ -692,7 +692,7 @@ fun ProximityShareScreen(viewModel: TransferViewModel) {
                                 },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isReceiverRunning) Color(0xFFFF6B6B) else TapAccent,
-                                    contentColor = if (isReceiverRunning) Color.White else TapInk
+                                    contentColor = if (isReceiverRunning) TapText else TapInk
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -740,7 +740,7 @@ private fun ProximityFileCard(file: ProximityFile, onRemove: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     file.name,
-                    color = Color.White,
+                    color = TapText,
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.sp,
                     maxLines = 1

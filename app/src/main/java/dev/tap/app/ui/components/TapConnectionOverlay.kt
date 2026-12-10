@@ -123,7 +123,7 @@ fun TapConnectionOverlay(
                     Icon(
                         imageVector = Icons.Rounded.PhoneAndroid,
                         contentDescription = "Your phone",
-                        tint = Color.White,
+                        tint = TapText,
                         modifier = Modifier
                             .offset(x = (-82 + 55 * convergence).dp)
                             .rotate(-12f + 8f * convergence)
@@ -167,7 +167,7 @@ fun TapConnectionOverlay(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = peerName.ifBlank { "Nearby TAP device" },
-                    color = Color.White,
+                    color = TapText,
                     fontFamily = AnthropicSerifDisplay,
                     fontWeight = FontWeight.Bold,
                     fontSize = 26.sp,
@@ -202,7 +202,7 @@ fun TapConnectionOverlay(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = sasCode,
-                            color = Color.White,
+                            color = TapText,
                             fontFamily = AnthropicSerifDisplay,
                             fontWeight = FontWeight.Black,
                             fontSize = 26.sp,

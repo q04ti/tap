@@ -45,12 +45,12 @@ fun CompatibilityDiagnosticsScreen(viewModel: TransferViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { viewModel.navigateBack() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TapText)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Compatibility Diagnostics",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -70,7 +70,7 @@ fun CompatibilityDiagnosticsScreen(viewModel: TransferViewModel) {
                     .padding(18.dp)
             ) {
                 Column {
-                    Text(caps.deviceModel, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(caps.deviceModel, color = TapText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         listOf(caps.androidVersion, caps.oneUiVersion).filterNotNull().joinToString(" • "),
@@ -125,7 +125,7 @@ fun CompatibilityDiagnosticsScreen(viewModel: TransferViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = TapAccent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Hardware Interoperability Truth", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Hardware Interoperability Truth", color = TapText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -167,7 +167,7 @@ private fun DiagnosticRow(label: String, isAvailable: Boolean, detail: String? =
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(label, color = TapText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             if (detail != null) {
                 Text(detail, color = TapMuted, fontSize = 12.sp)
             }

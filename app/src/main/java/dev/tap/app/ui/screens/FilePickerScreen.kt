@@ -32,9 +32,14 @@ import dev.tap.app.ui.viewmodels.TransferViewModel
 fun FilePickerScreen(viewModel: TransferViewModel) {
     val stagedFiles by viewModel.stagedAnywhereFiles.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
+    var previewFile by remember { mutableStateOf<ProximityFile?>(null) }
+
+    previewFile?.let { file ->
+        FilePreviewDialog(file = file, onDismiss = { previewFile = null })
+    }
 
     // Pickers
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.stageAnywhereUris(uris)
     }
 
@@ -42,7 +47,7 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
         if (uris.isNotEmpty()) viewModel.stageAnywhereUris(uris)
     }
 
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.stageAnywhereUris(uris)
     }
 
@@ -84,10 +89,10 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CategoryChip("Media", Icons.Rounded.Image, modifier = Modifier.weight(1f)) {
-                    mediaPicker.launch("image/*")
+                    mediaPicker.launch(arrayOf("image/*", "video/*"))
                 }
                 CategoryChip("Audio", Icons.Rounded.AudioFile, modifier = Modifier.weight(1f)) {
-                    audioPicker.launch("audio/*")
+                    audioPicker.launch(arrayOf("audio/*"))
                 }
                 CategoryChip("Docs", Icons.Rounded.Description, modifier = Modifier.weight(1f)) {
                     docPicker.launch(arrayOf("application/pdf", "application/msword", "text/*"))
@@ -114,8 +119,8 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = TapText,
+                        unfocusedTextColor = TapText,
                         focusedBorderColor = TapBorder,
                         unfocusedBorderColor = TapPanel,
                         focusedContainerColor = TapPanel,
@@ -149,7 +154,7 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = TapMuted, modifier = Modifier.size(28.dp))
                         }
                         Spacer(Modifier.height(14.dp))
-                        Text("No files selected yet", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("No files selected yet", color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         Text("Tap a category above to pick photos, videos, or documents", color = TapMuted, fontSize = 12.sp)
                     }
@@ -160,7 +165,11 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredFiles, key = { it.uri.toString() }) { file ->
-                        FileItemRow(file = file, onRemove = { viewModel.removeStagedAnywhereFile(file) })
+                        FileItemRow(
+                            file = file,
+                            onPreview = { previewFile = file },
+                            onRemove = { viewModel.removeStagedAnywhereFile(file) }
+                        )
                     }
                 }
             }
@@ -198,7 +207,7 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                             viewModel.activatePhysicalTapToShare()
                             viewModel.navigateTo(TapScreen.ProximityShare)
                         },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).height(44.dp)
@@ -210,14 +219,48 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
 
                     OutlinedButton(
                         onClick = { viewModel.launchQuickShareHandoff() },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
                         border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).height(44.dp)
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = TapText, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Quick Share", fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.startLocalHttpServer(includeFiles = true)
+                            viewModel.navigateTo(TapScreen.QrConnect)
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, tint = TapAccent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Browser QR", fontSize = 12.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = { viewModel.navigateTo(TapScreen.NearbyDevices) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TapText),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Icon(Icons.Rounded.Groups, contentDescription = null, tint = TapAccent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Group Share", fontSize = 12.sp)
                     }
                 }
             }
@@ -241,17 +284,17 @@ private fun CategoryChip(label: String, icon: androidx.compose.ui.graphics.vecto
         ) {
             Icon(icon, contentDescription = null, tint = TapAccent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(label, color = TapText, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun FileItemRow(file: ProximityFile, onRemove: () -> Unit) {
+private fun FileItemRow(file: ProximityFile, onPreview: () -> Unit, onRemove: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = TapPanel,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onPreview)
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -276,7 +319,7 @@ private fun FileItemRow(file: ProximityFile, onRemove: () -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(file.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(file.name, color = TapText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text("${ProximityFile.formatBytes(file.sizeBytes)} • ${file.category.name}", color = TapMuted, fontSize = 11.sp)
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {

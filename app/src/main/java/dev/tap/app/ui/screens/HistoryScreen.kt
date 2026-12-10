@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import dev.tap.app.history.data.TransferRecord
 import dev.tap.app.navigation.TapScreen
 import dev.tap.app.protocol.TransferDirection
@@ -28,9 +30,18 @@ import dev.tap.app.ui.viewmodels.TransferViewModel
 
 @Composable
 fun HistoryScreen(viewModel: TransferViewModel) {
+    val context = LocalContext.current
     val records by viewModel.historyRepo.records.collectAsState()
+    val userMessage by viewModel.userMessage.collectAsState()
     var selectedFilter by remember { mutableStateOf("All") } // "All", "Sent", "Received"
     var showClearDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearUserMessage()
+        }
+    }
 
     val filteredRecords = remember(records, selectedFilter) {
         when (selectedFilter) {
@@ -43,7 +54,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            title = { Text("Clear Activity History", color = Color.White) },
+            title = { Text("Clear Activity History", color = TapText) },
             text = { Text("Are you sure you want to delete all transfer logs?", color = TapMuted) },
             confirmButton = {
                 Button(
@@ -51,7 +62,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         viewModel.clearHistory()
                         showClearDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TapRed, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = TapRed, contentColor = TapText),
                     shape = RoundedCornerShape(8.dp)
                 ) { Text("Clear All") }
             },
@@ -134,7 +145,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = TapMuted, modifier = Modifier.size(48.dp))
                             Spacer(Modifier.height(12.dp))
-                            Text("No activity recorded yet", fontFamily = AnthropicSerifDisplay, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("No activity recorded yet", fontFamily = AnthropicSerifDisplay, color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             Text("Completed transfers will appear here", fontFamily = AnthropicSerifText, color = TapMuted, fontSize = 12.sp)
                         }
@@ -147,6 +158,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         items(filteredRecords, key = { it.id }) { record ->
                             ActivityRecordRow(
                                 record = record,
+                                onResend = { viewModel.resendFromHistory(record) },
                                 onDelete = { viewModel.deleteHistoryRecord(record.id) }
                             )
                         }
@@ -164,7 +176,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
 }
 
 @Composable
-private fun ActivityRecordRow(record: TransferRecord, onDelete: () -> Unit) {
+private fun ActivityRecordRow(record: TransferRecord, onResend: () -> Unit, onDelete: () -> Unit) {
     val isSender = record.direction == TransferDirection.SENT
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -185,13 +197,13 @@ private fun ActivityRecordRow(record: TransferRecord, onDelete: () -> Unit) {
                 Icon(
                     if (isSender) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
                     contentDescription = null,
-                    tint = if (isSender) TapAccent else Color.White,
+                    tint = if (isSender) TapAccent else TapText,
                     modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(record.fileName, fontFamily = AnthropicSerifText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(record.fileName, fontFamily = AnthropicSerifText, color = TapText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -202,7 +214,22 @@ private fun ActivityRecordRow(record: TransferRecord, onDelete: () -> Unit) {
                     )
                 }
             }
-            Text("Verified ✓", color = TapGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(
+                when (record.status) {
+                    dev.tap.app.protocol.TransferStatus.COMPLETED -> "Verified ✓"
+                    dev.tap.app.protocol.TransferStatus.FAILED -> "Failed"
+                    dev.tap.app.protocol.TransferStatus.CANCELLED -> "Cancelled"
+                    dev.tap.app.protocol.TransferStatus.IN_PROGRESS -> "In progress"
+                },
+                color = if (record.status == dev.tap.app.protocol.TransferStatus.COMPLETED) TapGreen else TapMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (isSender && !record.filePath.isNullOrBlank()) {
+                IconButton(onClick = onResend, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.Replay, contentDescription = "Send again", tint = TapAccent, modifier = Modifier.size(17.dp))
+                }
+            }
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = TapMuted, modifier = Modifier.size(16.dp))

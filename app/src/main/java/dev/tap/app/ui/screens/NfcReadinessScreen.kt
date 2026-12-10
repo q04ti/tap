@@ -47,12 +47,12 @@ fun NfcReadinessScreen(viewModel: TransferViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { viewModel.navigateBack() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = TapText)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "NFC Universal Modes",
-                    color = Color.White,
+                    color = TapText,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -78,7 +78,7 @@ fun NfcReadinessScreen(viewModel: TransferViewModel) {
                     Column {
                         Text(
                             text = if (caps.nfcEnabled) "NFC Subsystem Active" else "NFC Is Disabled",
-                            color = Color.White,
+                            color = TapText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -109,7 +109,7 @@ fun NfcReadinessScreen(viewModel: TransferViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Background Tap Sharing", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Background Tap Sharing", color = TapText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text(
                             if (isBackgroundActive) "Always-Ready: tap from Home/Lockscreen" else "Disabled: tap sharing inactive",
                             color = if (isBackgroundActive) TapAccent else TapMuted,
@@ -205,7 +205,7 @@ private fun NfcModeCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    color = Color.White,
+                    color = TapText,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                     modifier = Modifier.weight(1f)
