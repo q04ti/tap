@@ -53,7 +53,7 @@ data class ProximityFile(
         fun fromUri(context: Context, uri: Uri): ProximityFile? {
             return try {
                 var name = "file_${System.currentTimeMillis()}"
-                var size: Long = 0
+                var size: Long = -1
                 val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
 
                 context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -65,13 +65,28 @@ data class ProximityFile(
                     }
                 }
 
-                if (size == 0L) {
+                if (size < 0L) {
                     try {
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            size = stream.available().toLong()
+                        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                            size = descriptor.length
                         }
                     } catch (_: Exception) {}
                 }
+
+                if (size < 0L) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var counted = 0L
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read == -1) break
+                            counted += read
+                        }
+                        size = counted
+                    }
+                }
+
+                if (size < 0L) return null
 
                 ProximityFile(
                     uri = uri,

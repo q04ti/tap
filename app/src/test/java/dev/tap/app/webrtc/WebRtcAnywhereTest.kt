@@ -1,6 +1,7 @@
 package dev.tap.app.webrtc
 
 import dev.tap.app.webrtc.model.FileManifestDto
+import dev.tap.app.webrtc.model.FileManifestValidator
 import dev.tap.app.webrtc.model.SignalingPayload
 import dev.tap.app.webrtc.model.SignalingType
 import dev.tap.app.webrtc.model.TurnServerConfig
@@ -13,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
+import java.nio.ByteBuffer
 
 class WebRtcAnywhereTest {
 
@@ -32,6 +34,30 @@ class WebRtcAnywhereTest {
         
         val suffix = code.substring(4)
         assertTrue("Suffix must be 8 safe characters", suffix.matches(Regex("^[A-HJ-NP-Z2-9]{8}$")))
+    }
+
+    @Test
+    fun testSessionCodeValidationAcceptsCodesAndLinksOnly() {
+        assertTrue(TapSignalingClient.isValidSessionCode("tap-7k9m2q4r"))
+        assertTrue(TapSignalingClient.isValidSessionCode("https://tap.dev/s/TAP-7K9M2Q4R"))
+        assertFalse(TapSignalingClient.isValidSessionCode(""))
+        assertFalse(TapSignalingClient.isValidSessionCode("TAP-TOO-LONG-CODE"))
+        assertFalse(TapSignalingClient.isValidSessionCode("https://example.com/not-a-session"))
+    }
+
+    @Test
+    fun testManifestValidatorRejectsMismatchedAndUnsafeMetadata() {
+        val valid = FileManifestDto(
+            name = "empty.txt",
+            sizeBytes = 0,
+            mimeType = "text/plain",
+            sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        )
+        assertNull(FileManifestValidator.error(listOf(valid), 0))
+        assertNotNull(FileManifestValidator.error(listOf(valid), 1))
+        assertNotNull(FileManifestValidator.error(listOf(valid.copy(name = "")), 0))
+        assertNotNull(FileManifestValidator.error(listOf(valid.copy(sha256 = "bad")), 0))
+        assertNotNull(FileManifestValidator.error(emptyList(), 0))
     }
 
     @Test
@@ -163,6 +189,32 @@ class WebRtcAnywhereTest {
         assertEquals(sequenceNumber, parsed.chunkIndex)
         assertEquals(totalChunks, parsed.totalChunks)
         assertArrayEquals(mockData, parsed.data)
+    }
+
+    @Test
+    fun testChunkFrameRejectsNegativeAndOversizedLengths() {
+        fun frameWithLength(length: Int): ByteArray = ByteBuffer.allocate(25).apply {
+            put(WebRtcChunkTransport.FRAME_CHUNK)
+            putInt(0)
+            putLong(0)
+            putLong(1)
+            putInt(length)
+        }.array()
+
+        assertNull(WebRtcChunkTransport.decodeChunkFrame(frameWithLength(-1)))
+        assertNull(
+            WebRtcChunkTransport.decodeChunkFrame(
+                frameWithLength(WebRtcChunkTransport.MAX_ENCRYPTED_CHUNK_SIZE + 1)
+            )
+        )
+    }
+
+    @Test
+    fun testChunkFrameRejectsInvalidIndexesAndTrailingBytes() {
+        val valid = WebRtcChunkTransport.encodeChunkFrame(0, 0, 1, byteArrayOf(1, 2, 3))
+        assertNull(WebRtcChunkTransport.decodeChunkFrame(valid + byteArrayOf(9)))
+        assertNull(WebRtcChunkTransport.decodeChunkFrame(WebRtcChunkTransport.encodeChunkFrame(-1, 0, 1, byteArrayOf(1))))
+        assertNull(WebRtcChunkTransport.decodeChunkFrame(WebRtcChunkTransport.encodeChunkFrame(0, 1, 1, byteArrayOf(1))))
     }
 
     @Test

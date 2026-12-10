@@ -48,6 +48,7 @@ class TransferClient(
             ?: throw IllegalStateException("Session $sessionId expired or not found")
 
         val totalBytes = files.sumOf { it.sizeBytes }
+        isPaused = false
         _progress.value = TransferProgress(
             totalBytes = totalBytes,
             totalFiles = files.size,
@@ -55,6 +56,7 @@ class TransferClient(
         )
 
         val socket = Socket()
+        socket.soTimeout = SOCKET_TIMEOUT_MS
         activeSocket = socket
 
         try {
@@ -70,6 +72,7 @@ class TransferClient(
             // 2. Read peer SessionOffer
             val peerOfferJson = input.readUTF()
             val peerOffer = TapProtocol.json.decodeFromString<SessionOffer>(peerOfferJson)
+            require(peerOffer.protocolVersion == TapProtocol.PROTOCOL_VERSION) { "Unsupported protocol version" }
 
             val sharedSecret = sessionManager.completeHandshake(
                 sessionId = sessionId,
@@ -82,7 +85,7 @@ class TransferClient(
             val manifests = files.mapIndexed { index, file ->
                 val sha256 = FileManager.openInputStream(context, file.uri)?.use {
                     TapSecurity.hashSHA256Stream(it)
-                } ?: "0000000000000000000000000000000000000000000000000000000000000000"
+                } ?: throw FileNotFoundException("Could not read ${file.name}")
 
                 TransferManifest(
                     transferId = "${sessionId}_$index",
@@ -100,6 +103,7 @@ class TransferClient(
                 files = manifests,
                 totalBytes = totalBytes
             )
+            TapProtocolValidator.requestError(request)?.let { throw IllegalArgumentException(it) }
             output.writeUTF(TapProtocol.json.encodeToString(request))
             output.flush()
 
@@ -108,6 +112,7 @@ class TransferClient(
             // 5. Await Receiver's TransferResponse
             val responseJson = input.readUTF()
             val response = TapProtocol.json.decodeFromString<TransferResponse>(responseJson)
+            require(response.sessionId == sessionId) { "Transfer response session mismatch" }
 
             if (!response.accepted) {
                 _progress.value = _progress.value.copy(
@@ -222,6 +227,12 @@ class TransferClient(
             if (!complete.success) {
                 throw SecurityException("Receiver failed to verify file ${file.name}")
             }
+            require(complete.transferId == manifest.transferId && complete.fileIndex == fileIndex) {
+                "Receiver confirmation does not match ${file.name}"
+            }
+            require(complete.sha256.equals(manifest.sha256, ignoreCase = true)) {
+                "Receiver reported a different checksum for ${file.name}"
+            }
 
             // Save record to local history
             historyRepo.insert(
@@ -257,4 +268,8 @@ class TransferClient(
     fun pause() { isPaused = true }
 
     fun resume() { isPaused = false }
+
+    companion object {
+        private const val SOCKET_TIMEOUT_MS = 150_000
+    }
 }

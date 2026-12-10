@@ -1,5 +1,7 @@
 package dev.tap.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +36,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
     val records by viewModel.historyRepo.records.collectAsState()
     val userMessage by viewModel.userMessage.collectAsState()
     var selectedFilter by remember { mutableStateOf("All") } // "All", "Sent", "Received"
+    var searchQuery by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(userMessage) {
@@ -43,11 +46,20 @@ fun HistoryScreen(viewModel: TransferViewModel) {
         }
     }
 
-    val filteredRecords = remember(records, selectedFilter) {
-        when (selectedFilter) {
+    val filteredRecords = remember(records, selectedFilter, searchQuery) {
+        val directionFiltered = when (selectedFilter) {
             "Sent" -> records.filter { it.direction == TransferDirection.SENT }
             "Received" -> records.filter { it.direction == TransferDirection.RECEIVED }
+            "Issues" -> records.filter {
+                it.status == dev.tap.app.protocol.TransferStatus.FAILED ||
+                    it.status == dev.tap.app.protocol.TransferStatus.CANCELLED
+            }
             else -> records
+        }
+        if (searchQuery.isBlank()) directionFiltered else directionFiltered.filter { record ->
+            record.fileName.contains(searchQuery, ignoreCase = true) ||
+                record.peerName.contains(searchQuery, ignoreCase = true) ||
+                record.connectionMethod.contains(searchQuery, ignoreCase = true)
         }
     }
 
@@ -88,7 +100,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                 // Header
                 TapTopBar(
                     title = "Activity",
-                    subtitle = "${records.size} total transfers logged",
+                    subtitle = "${records.count { it.status == dev.tap.app.protocol.TransferStatus.COMPLETED }} verified • ${records.size} total",
                     onBack = null,
                     actions = {
                         if (records.isNotEmpty()) {
@@ -105,6 +117,31 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                     }
                 )
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search files, people, or methods…", color = TapMuted, fontSize = 12.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TapMuted, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = TapMuted, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = TapText,
+                        unfocusedTextColor = TapText,
+                        focusedBorderColor = TapAccent,
+                        unfocusedBorderColor = TapBorder,
+                        focusedContainerColor = TapPanel,
+                        unfocusedContainerColor = TapPanel
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 // Filter Chips
                 Row(
                     modifier = Modifier
@@ -112,7 +149,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("All", "Sent", "Received").forEach { filter ->
+                    listOf("All", "Sent", "Received", "Issues").forEach { filter ->
                         val isSelected = selectedFilter == filter
                         Surface(
                             color = if (isSelected) TapAccent else TapPanel,
@@ -145,7 +182,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = TapMuted, modifier = Modifier.size(48.dp))
                             Spacer(Modifier.height(12.dp))
-                            Text("No activity recorded yet", fontFamily = AnthropicSerifDisplay, color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(if (records.isEmpty()) "No activity recorded yet" else "No matching activity", fontFamily = AnthropicSerifDisplay, color = TapText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             Text("Completed transfers will appear here", fontFamily = AnthropicSerifText, color = TapMuted, fontSize = 12.sp)
                         }
@@ -159,6 +196,23 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                             ActivityRecordRow(
                                 record = record,
                                 onResend = { viewModel.resendFromHistory(record) },
+                                onOpen = {
+                                    val uri = record.filePath?.let(Uri::parse)
+                                    if (uri?.scheme != "content") {
+                                        Toast.makeText(context, "This older file cannot be opened directly.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, record.mimeType)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                            )
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "No app can open this file type.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
                                 onDelete = { viewModel.deleteHistoryRecord(record.id) }
                             )
                         }
@@ -176,7 +230,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
 }
 
 @Composable
-private fun ActivityRecordRow(record: TransferRecord, onResend: () -> Unit, onDelete: () -> Unit) {
+private fun ActivityRecordRow(record: TransferRecord, onResend: () -> Unit, onOpen: () -> Unit, onDelete: () -> Unit) {
     val isSender = record.direction == TransferDirection.SENT
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -228,6 +282,10 @@ private fun ActivityRecordRow(record: TransferRecord, onResend: () -> Unit, onDe
             if (isSender && !record.filePath.isNullOrBlank()) {
                 IconButton(onClick = onResend, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Rounded.Replay, contentDescription = "Send again", tint = TapAccent, modifier = Modifier.size(17.dp))
+                }
+            } else if (!isSender && !record.filePath.isNullOrBlank()) {
+                IconButton(onClick = onOpen, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = "Open received file", tint = TapAccent, modifier = Modifier.size(17.dp))
                 }
             }
             Spacer(Modifier.width(8.dp))

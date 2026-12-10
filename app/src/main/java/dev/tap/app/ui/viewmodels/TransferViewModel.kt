@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.net.toUri
+import androidx.core.content.FileProvider
 import dev.tap.app.capabilities.CompatibilityEngine
 import dev.tap.app.capabilities.DeviceCapabilities
 import dev.tap.app.contacts.ContactCard
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class BeamedContactEvent(
     val card: ContactCard,
@@ -120,6 +122,34 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         anywhereEngine.stageUris(uris)
         proximityEngine.stageUris(uris)
         addFiles(uris)
+    }
+
+    fun stageTextNote(title: String, content: String) {
+        val cleanContent = content.trim()
+        if (cleanContent.isEmpty()) {
+            _userMessage.value = "Enter or paste some text first."
+            return
+        }
+        val contentBytes = cleanContent.toByteArray(Charsets.UTF_8)
+        if (contentBytes.size > MAX_TEXT_NOTE_BYTES) {
+            _userMessage.value = "Text notes are limited to 1 MB."
+            return
+        }
+
+        try {
+            val app = getApplication<Application>()
+            val directory = File(app.cacheDir, "outgoing_text").apply { mkdirs() }
+            val baseName = dev.tap.app.security.TapSecurity.sanitizeFilename(
+                title.trim().ifBlank { "TAP Note" }
+            ).substringBeforeLast(".txt")
+            val file = File(directory, "${baseName}_${System.currentTimeMillis()}.txt")
+            file.writeBytes(contentBytes)
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            stageAnywhereUris(listOf(uri))
+            _userMessage.value = "Text note added to this transfer."
+        } catch (e: Exception) {
+            _userMessage.value = "Could not create text note: ${e.localizedMessage ?: "Unknown error"}"
+        }
     }
 
     fun removeStagedAnywhereFile(file: dev.tap.app.proximity.ProximityFile) {
@@ -411,7 +441,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
                     failedPeers = failed,
                     currentPeerName = offer.deviceName
                 )
-                val session = sessionManager.createSession(deviceName, offer.connectionMethod)
+                val session = sessionManager.createSessionWithId(offer.sessionId, deviceName, offer.connectionMethod)
                 transferClient.sendFiles(
                     host = offer.hostAddress.ifBlank { "127.0.0.1" },
                     port = offer.port,
@@ -739,7 +769,7 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         lastDirectOffer = offer
         lastTransferAction = LastTransferAction.DIRECT
         viewModelScope.launch {
-            val session = sessionManager.createSession(deviceName, offer.connectionMethod)
+            val session = sessionManager.createSessionWithId(offer.sessionId, deviceName, offer.connectionMethod)
             _activeSession.value = session
             navigateTo(TapScreen.TransferProgress)
 
@@ -840,5 +870,9 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         transferClient.cancel()
         localHttpServer.stop()
         proximityEngine.stopReceiverMode()
+    }
+
+    companion object {
+        private const val MAX_TEXT_NOTE_BYTES = 1024 * 1024
     }
 }

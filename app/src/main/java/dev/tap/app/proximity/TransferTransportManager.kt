@@ -48,6 +48,8 @@ class TransferTransportManager(private val context: Context) {
     companion object {
         const val DEFAULT_PROXIMITY_PORT = 8990
         const val CHUNK_SIZE = 256 * 1024 // 256 KB
+        const val MAX_ENCRYPTED_CHUNK_SIZE = CHUNK_SIZE + 28
+        const val SOCKET_TIMEOUT_MS = 150_000
         val PROTOCOL_MAGIC = byteArrayOf(0x54, 0x41, 0x50, 0x32) // "TAP2"
         const val EOF_MARKER = -1
 
@@ -80,6 +82,7 @@ class TransferTransportManager(private val context: Context) {
             val root = JSONObject(json)
             val filesList = mutableListOf<ProximityFileManifest>()
             val filesArray = root.getJSONArray("files")
+            require(filesArray.length() in 1..ProximityOfferValidator.MAX_FILES) { "Invalid file count" }
             for (i in 0 until filesArray.length()) {
                 val fObj = filesArray.getJSONObject(i)
                 filesList.add(
@@ -92,7 +95,7 @@ class TransferTransportManager(private val context: Context) {
                 )
             }
 
-            return ProximityHandshakeOffer(
+            val offer = ProximityHandshakeOffer(
                 sessionId = root.getString("sessionId"),
                 senderDeviceName = root.getString("senderDeviceName"),
                 senderDeviceId = root.getString("senderDeviceId"),
@@ -102,6 +105,8 @@ class TransferTransportManager(private val context: Context) {
                 files = filesList,
                 timestamp = root.optLong("timestamp", System.currentTimeMillis())
             )
+            ProximityOfferValidator.error(offer)?.let { throw IllegalArgumentException(it) }
+            return offer
         }
 
         fun serializeResponse(response: ProximityHandshakeResponse): String {
@@ -177,7 +182,7 @@ class TransferTransportManager(private val context: Context) {
                     launch(Dispatchers.IO) {
                         handleSenderConnection(
                             socket = clientSocket,
-                            security = security,
+                            security = TransferSecurityManager().apply { beginSession() },
                             files = files,
                             senderDeviceName = senderDeviceName,
                             senderDeviceId = senderDeviceId,
@@ -207,6 +212,7 @@ class TransferTransportManager(private val context: Context) {
     ) = withContext(Dispatchers.IO) {
         try {
             socket.use { s ->
+                s.soTimeout = SOCKET_TIMEOUT_MS
                 val input = DataInputStream(BufferedInputStream(s.getInputStream()))
                 val out = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
 
@@ -221,7 +227,7 @@ class TransferTransportManager(private val context: Context) {
                 val manifests = files.map { file ->
                     val sha256 = context.contentResolver.openInputStream(file.uri)?.use { stream ->
                         TransferSecurityManager.calculateStreamHash(stream)
-                    } ?: "0000000000000000000000000000000000000000000000000000000000000000"
+                    } ?: throw FileNotFoundException("Cannot read ${file.name}")
 
                     ProximityFileManifest(
                         name = file.name,
@@ -240,6 +246,7 @@ class TransferTransportManager(private val context: Context) {
                     port = s.localPort,
                     files = manifests
                 )
+                ProximityOfferValidator.error(offer)?.let { throw IllegalArgumentException(it) }
 
                 // Write offer to client
                 out.writeUTF(serializeOffer(offer))
@@ -248,6 +255,7 @@ class TransferTransportManager(private val context: Context) {
                 // 3. Read client response
                 val responseJson = input.readUTF()
                 val response = deserializeResponse(responseJson)
+                require(response.sessionId == sessionId) { "Receiver response session mismatch" }
 
                 if (!response.accepted) {
                     throw IllegalStateException("Transfer declined by receiver: ${response.rejectionReason ?: "Declined"}")
@@ -275,6 +283,7 @@ class TransferTransportManager(private val context: Context) {
                 // 5. Stream encrypted chunks
                 val totalBytes = files.sumOf { it.sizeBytes }
                 var overallBytes = 0L
+                var encryptionNonceIndex = 0L
                 val startTime = System.currentTimeMillis()
 
                 files.forEachIndexed { index, file ->
@@ -291,8 +300,6 @@ class TransferTransportManager(private val context: Context) {
                         ?: throw IllegalStateException("Cannot read file ${file.name}")
 
                     val buffer = ByteArray(CHUNK_SIZE)
-                    var chunkIndex: Long = 0
-
                     fileStream.use { stream ->
                         var readBytes: Int
                         while (stream.read(buffer).also { readBytes = it } != -1) {
@@ -301,7 +308,7 @@ class TransferTransportManager(private val context: Context) {
                             val plaintext = buffer.copyOf(readBytes)
                             val encrypted = security.encryptChunk(
                                 key = sessionKey,
-                                chunkIndex = chunkIndex++,
+                                chunkIndex = encryptionNonceIndex++,
                                 plaintext = plaintext,
                                 isSender = true,
                                 sessionId = sessionId
@@ -361,6 +368,7 @@ class TransferTransportManager(private val context: Context) {
         try {
             Socket(host, port).use { socket ->
                 socket.tcpNoDelay = true
+                socket.soTimeout = SOCKET_TIMEOUT_MS
                 val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
                 val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
 
@@ -422,6 +430,7 @@ class TransferTransportManager(private val context: Context) {
 
                 // 5. Receive, decrypt, and verify each file
                 var overallReceived = 0L
+                var decryptionNonceIndex = 0L
                 val totalBytes = offer.files.sumOf { it.sizeBytes }
                 val startTime = System.currentTimeMillis()
 
@@ -432,9 +441,14 @@ class TransferTransportManager(private val context: Context) {
                     val fileSize = input.readLong()
                     val mimeType = input.readUTF()
                     val expectedSha256 = input.readUTF()
+                    require(fileName == fileManifest.name && fileSize == fileManifest.sizeBytes &&
+                        mimeType == fileManifest.mimeType && expectedSha256.equals(fileManifest.sha256, ignoreCase = true)) {
+                        "File header does not match approved manifest"
+                    }
 
                     val tempFile = FileManager.createTempFile(context, fileName)
                     val digest = MessageDigest.getInstance("SHA-256")
+                    var fileBytesReceived = 0L
 
                     FileOutputStream(tempFile).use { fileOut ->
                         while (true) {
@@ -442,13 +456,22 @@ class TransferTransportManager(private val context: Context) {
 
                             val chunkSize = input.readInt()
                             if (chunkSize == EOF_MARKER) break
+                            require(chunkSize in 29..MAX_ENCRYPTED_CHUNK_SIZE) { "Invalid encrypted chunk size" }
 
                             val encryptedChunk = ByteArray(chunkSize)
                             input.readFully(encryptedChunk)
 
-                            val plaintext = security.decryptChunk(sessionKey, encryptedChunk)
+                            val plaintext = security.decryptChunk(
+                                key = sessionKey,
+                                encryptedChunk = encryptedChunk,
+                                expectedChunkIndex = decryptionNonceIndex++,
+                                isSender = true,
+                                sessionId = offer.sessionId
+                            )
+                            require(plaintext.size <= fileSize - fileBytesReceived) { "Chunk exceeds declared file size" }
                             fileOut.write(plaintext)
                             digest.update(plaintext)
+                            fileBytesReceived += plaintext.size
 
                             overallReceived += plaintext.size
                             val elapsedSec = (System.currentTimeMillis() - startTime) / 1000.0
@@ -466,6 +489,7 @@ class TransferTransportManager(private val context: Context) {
                             )
                         }
                     }
+                    require(fileBytesReceived == fileSize) { "Received file size does not match manifest" }
 
                     // 6. Strict SHA-256 Verification
                     val computedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
@@ -474,8 +498,9 @@ class TransferTransportManager(private val context: Context) {
                         throw SecurityException("Checksum failure: Expected $expectedSha256, got $computedSha256")
                     }
 
-                    FileManager.saveVerifiedFile(context, tempFile, fileName, mimeType)
-                    tempFile.delete()
+                    requireNotNull(FileManager.saveVerifiedFile(context, tempFile, fileName, mimeType)) {
+                        "Unable to save verified file $fileName"
+                    }
                 }
 
                 out.writeUTF("ACK_TRANSFER_COMPLETE")
@@ -533,9 +558,11 @@ class TransferTransportManager(private val context: Context) {
                 port = port,
                 files = manifests
             )
+            ProximityOfferValidator.error(offer)?.let { throw IllegalArgumentException(it) }
 
             Socket(host, port).use { socket ->
                 socket.tcpNoDelay = true
+                socket.soTimeout = SOCKET_TIMEOUT_MS
                 val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
                 val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
 
@@ -546,6 +573,7 @@ class TransferTransportManager(private val context: Context) {
 
                 val responseJson = input.readUTF()
                 val response = deserializeResponse(responseJson)
+                require(response.sessionId == sessionId) { "Receiver response session mismatch" }
 
                 if (!response.accepted) {
                     throw IllegalStateException("Transfer rejected by receiver: ${response.rejectionReason ?: "Declined"}")
@@ -569,6 +597,7 @@ class TransferTransportManager(private val context: Context) {
                 onSasReady?.invoke(expectedSas)
                 _progress.value = _progress.value.copy(sasVerificationCode = expectedSas)
 
+                var encryptionNonceIndex = 0L
                 files.forEachIndexed { index, file ->
                     if (isCancelled) throw InterruptedException("Transfer cancelled.")
 
@@ -583,8 +612,6 @@ class TransferTransportManager(private val context: Context) {
                         ?: throw IllegalStateException("Cannot read file ${file.name}")
 
                     val buffer = ByteArray(CHUNK_SIZE)
-                    var chunkIndex: Long = 0
-
                     fileStream.use { stream ->
                         var readBytes: Int
                         while (stream.read(buffer).also { readBytes = it } != -1) {
@@ -593,7 +620,7 @@ class TransferTransportManager(private val context: Context) {
                             val plaintext = buffer.copyOf(readBytes)
                             val encrypted = security.encryptChunk(
                                 key = sessionKey,
-                                chunkIndex = chunkIndex++,
+                                chunkIndex = encryptionNonceIndex++,
                                 plaintext = plaintext,
                                 isSender = true,
                                 sessionId = sessionId
@@ -706,6 +733,7 @@ class TransferTransportManager(private val context: Context) {
     ) = withContext(Dispatchers.IO) {
         try {
             socket.use { s ->
+                s.soTimeout = SOCKET_TIMEOUT_MS
                 // Each incoming connection gets independent ephemeral key material.
                 val sessionSecurity = TransferSecurityManager().apply { beginSession() }
                 val input = DataInputStream(BufferedInputStream(s.getInputStream()))
@@ -766,6 +794,7 @@ class TransferTransportManager(private val context: Context) {
                 out.flush()
 
                 var overallReceived: Long = 0
+                var decryptionNonceIndex = 0L
                 val totalBytes = offer.files.sumOf { it.sizeBytes }
                 val startTime = System.currentTimeMillis()
 
@@ -776,9 +805,14 @@ class TransferTransportManager(private val context: Context) {
                     val fileSize = input.readLong()
                     val mimeType = input.readUTF()
                     val expectedSha256 = input.readUTF()
+                    require(fileName == fileManifest.name && fileSize == fileManifest.sizeBytes &&
+                        mimeType == fileManifest.mimeType && expectedSha256.equals(fileManifest.sha256, ignoreCase = true)) {
+                        "File header does not match approved manifest"
+                    }
 
                     val tempFile = FileManager.createTempFile(context, fileName)
                     val digest = MessageDigest.getInstance("SHA-256")
+                    var fileBytesReceived = 0L
 
                     FileOutputStream(tempFile).use { fileOut ->
                         while (true) {
@@ -786,13 +820,22 @@ class TransferTransportManager(private val context: Context) {
 
                             val chunkSize = input.readInt()
                             if (chunkSize == EOF_MARKER) break
+                            require(chunkSize in 29..MAX_ENCRYPTED_CHUNK_SIZE) { "Invalid encrypted chunk size" }
 
                             val encryptedChunk = ByteArray(chunkSize)
                             input.readFully(encryptedChunk)
 
-                            val plaintext = sessionSecurity.decryptChunk(sessionKey, encryptedChunk)
+                            val plaintext = sessionSecurity.decryptChunk(
+                                key = sessionKey,
+                                encryptedChunk = encryptedChunk,
+                                expectedChunkIndex = decryptionNonceIndex++,
+                                isSender = true,
+                                sessionId = offer.sessionId
+                            )
+                            require(plaintext.size <= fileSize - fileBytesReceived) { "Chunk exceeds declared file size" }
                             fileOut.write(plaintext)
                             digest.update(plaintext)
+                            fileBytesReceived += plaintext.size
 
                             overallReceived += plaintext.size
                             val elapsedSec = (System.currentTimeMillis() - startTime) / 1000.0
@@ -810,6 +853,7 @@ class TransferTransportManager(private val context: Context) {
                             )
                         }
                     }
+                    require(fileBytesReceived == fileSize) { "Received file size does not match manifest" }
 
                     val computedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!computedSha256.equals(expectedSha256, ignoreCase = true)) {
@@ -817,8 +861,9 @@ class TransferTransportManager(private val context: Context) {
                         throw SecurityException("Corrupted file payload! Expected SHA-256: $expectedSha256 but got $computedSha256")
                     }
 
-                    FileManager.saveVerifiedFile(context, tempFile, fileName, mimeType)
-                    tempFile.delete()
+                    requireNotNull(FileManager.saveVerifiedFile(context, tempFile, fileName, mimeType)) {
+                        "Unable to save verified file $fileName"
+                    }
                 }
 
                 out.writeUTF("ACK_TRANSFER_COMPLETE")

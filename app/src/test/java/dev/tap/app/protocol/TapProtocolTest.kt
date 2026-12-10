@@ -70,4 +70,39 @@ class TapProtocolTest {
         assertEquals(1, decoded.files.size)
         assertEquals("vacation.jpg", decoded.files[0].fileName)
     }
+
+    @Test
+    fun testTransferRequestValidationRejectsMismatchedTotalsAndHashes() {
+        val validManifest = TransferManifest(
+            transferId = "transfer_0",
+            fileName = "safe.bin",
+            mimeType = "application/octet-stream",
+            sizeBytes = 1024,
+            sha256 = "a".repeat(64)
+        )
+        val valid = TransferRequest("session_abc", "Sender", listOf(validManifest), 1024)
+        assertNull(TapProtocolValidator.requestError(valid))
+        assertNotNull(TapProtocolValidator.requestError(valid.copy(totalBytes = 2048)))
+        assertNotNull(
+            TapProtocolValidator.requestError(
+                valid.copy(files = listOf(validManifest.copy(sha256 = "not-a-hash")))
+            )
+        )
+    }
+
+    @Test
+    fun testChunkValidationRejectsOffsetsAndOversizedAllocations() {
+        val manifest = TransferManifest("t0", "safe.bin", "application/octet-stream", 512, "b".repeat(64))
+        val valid = ChunkHeader("t0", 0, 0, 1, 0, 528, "nonce", true)
+        assertNull(TapProtocolValidator.chunkError(valid, manifest, 0, 0))
+        assertNotNull(TapProtocolValidator.chunkError(valid.copy(offset = 10), manifest, 0, 0))
+        assertNotNull(
+            TapProtocolValidator.chunkError(
+                valid.copy(size = TapProtocol.MAX_ENCRYPTED_CHUNK_BYTES + 1),
+                manifest,
+                0,
+                0
+            )
+        )
+    }
 }

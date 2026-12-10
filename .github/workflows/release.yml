@@ -42,12 +42,14 @@ jobs:
           retention-days: 30
 
   release:
-    name: Build signed release
+    name: Build installable release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      HAS_RELEASE_SIGNING: ${{ secrets.TAP_RELEASE_KEYSTORE_BASE64 != '' && secrets.TAP_RELEASE_STORE_PASSWORD != '' && secrets.TAP_RELEASE_KEY_ALIAS != '' && secrets.TAP_RELEASE_KEY_PASSWORD != '' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -62,6 +64,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Prepare release signing key
+        if: env.HAS_RELEASE_SIGNING == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.TAP_RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.TAP_RELEASE_STORE_PASSWORD }}
@@ -75,6 +78,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tap-release.jks"
 
       - name: Build signed release APKs
+        if: env.HAS_RELEASE_SIGNING == 'true'
         env:
           TAP_RELEASE_STORE_FILE: ${{ runner.temp }}/tap-release.jks
           TAP_RELEASE_STORE_PASSWORD: ${{ secrets.TAP_RELEASE_STORE_PASSWORD }}
@@ -82,9 +86,26 @@ jobs:
           TAP_RELEASE_KEY_PASSWORD: ${{ secrets.TAP_RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Build installable preview APK when signing is not configured
+        if: env.HAS_RELEASE_SIGNING != 'true'
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Stage release assets
+        run: |
+          mkdir -p release-assets
+          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
+            cp app/build/outputs/apk/release/*.apk release-assets/
+          else
+            cp app/build/outputs/apk/debug/app-universal-debug.apk "release-assets/tap-${GITHUB_REF_NAME}-universal-preview.apk"
+          fi
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
           name: TAP ${{ github.ref_name }}
-          files: app/build/outputs/apk/release/*.apk
+          files: release-assets/*.apk
           generate_release_notes: true
+          body: |
+            Install the universal APK on Android 7.0 or newer.
+
+            When production signing secrets are configured, this release contains signed production APKs. Otherwise it contains an installable debug-signed preview build for device testing.

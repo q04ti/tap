@@ -55,6 +55,22 @@ class SessionManager {
     suspend fun createSession(deviceName: String, method: ConnectionMethod): TapSession = mutex.withLock {
         cleanupExpired()
         val sessionId = TapSecurity.generateSessionId()
+        createSessionLocked(sessionId, deviceName, method)
+    }
+
+    /** Creates the sender half of a receiver-advertised session. */
+    suspend fun createSessionWithId(
+        sessionId: String,
+        deviceName: String,
+        method: ConnectionMethod
+    ): TapSession = mutex.withLock {
+        cleanupExpired()
+        require(sessionId.length in MIN_SESSION_PREFIX_LENGTH..MAX_SESSION_ID_LENGTH) { "Invalid session ID" }
+        require(sessionId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "Invalid session ID" }
+        createSessionLocked(sessionId, deviceName, method)
+    }
+
+    private fun createSessionLocked(sessionId: String, deviceName: String, method: ConnectionMethod): TapSession {
         val keyPair = TapSecurity.generateKeyPair()
         val session = TapSession(
             sessionId = sessionId,
@@ -63,13 +79,13 @@ class SessionManager {
             connectionMethod = method
         )
         activeSessions[sessionId] = session
-        session
+        return session
     }
 
     suspend fun getSession(sessionId: String): TapSession? = mutex.withLock {
-        val session = activeSessions[sessionId]
+        val session = findSession(sessionId)
         if (session != null && session.isExpired) {
-            activeSessions.remove(sessionId)
+            activeSessions.remove(session.sessionId)
             null
         } else {
             session
@@ -81,9 +97,9 @@ class SessionManager {
         peerPublicKeyBase64: String,
         peerName: String
     ): SecretKey? = mutex.withLock {
-        val session = activeSessions[sessionId] ?: return null
+        val session = findSession(sessionId) ?: return null
         if (session.isExpired) {
-            activeSessions.remove(sessionId)
+            activeSessions.remove(session.sessionId)
             return null
         }
         val peerKey = TapSecurity.decodePublicKey(peerPublicKeyBase64)
@@ -96,7 +112,7 @@ class SessionManager {
     }
 
     suspend fun updateState(sessionId: String, state: TransferState) = mutex.withLock {
-        activeSessions[sessionId]?.state = state
+        findSession(sessionId)?.state = state
     }
 
     suspend fun expireSession(sessionId: String) = mutex.withLock {
@@ -106,5 +122,17 @@ class SessionManager {
     private fun cleanupExpired() {
         val now = System.currentTimeMillis()
         activeSessions.entries.removeAll { it.value.expiresAt < now }
+    }
+
+    private fun findSession(idOrPrefix: String): TapSession? {
+        activeSessions[idOrPrefix]?.let { return it }
+        if (idOrPrefix.length < MIN_SESSION_PREFIX_LENGTH) return null
+        val matches = activeSessions.values.filter { it.sessionId.startsWith(idOrPrefix) }
+        return matches.singleOrNull()
+    }
+
+    companion object {
+        const val MIN_SESSION_PREFIX_LENGTH = 8
+        const val MAX_SESSION_ID_LENGTH = 128
     }
 }

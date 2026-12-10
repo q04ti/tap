@@ -39,6 +39,33 @@ data class ProximityHandshakeResponse(
     val sasCode: String = ""
 )
 
+object ProximityOfferValidator {
+    const val MAX_FILES = 1_000
+    const val MAX_FILE_BYTES = 100L * 1024 * 1024 * 1024
+    const val MAX_TRANSFER_BYTES = 1_000L * 1024 * 1024 * 1024
+    private val sha256Pattern = Regex("^[0-9a-fA-F]{64}$")
+
+    fun error(offer: ProximityHandshakeOffer): String? {
+        if (offer.sessionId.isBlank() || offer.sessionId.length > 128) return "Invalid session ID"
+        if (offer.senderDeviceName.isBlank() || offer.senderDeviceName.length > 128) return "Invalid sender name"
+        if (offer.senderDeviceId.isBlank() || offer.senderDeviceId.length > 128) return "Invalid sender ID"
+        if (offer.senderPublicKeyBase64.length !in 64..2_048) return "Invalid sender public key"
+        if (offer.hostAddress.length > 255 || offer.port !in 1..65_535) return "Invalid sender endpoint"
+        if (offer.files.isEmpty() || offer.files.size > MAX_FILES) return "Invalid file count"
+
+        var total = 0L
+        offer.files.forEach { file ->
+            if (file.name.isBlank() || file.name.length > 255) return "Invalid file name"
+            if (file.mimeType.isBlank() || file.mimeType.length > 255) return "Invalid MIME type"
+            if (file.sizeBytes !in 0..MAX_FILE_BYTES) return "Invalid file size"
+            if (!sha256Pattern.matches(file.sha256)) return "Invalid SHA-256 manifest"
+            if (total > MAX_TRANSFER_BYTES - file.sizeBytes) return "Transfer is too large"
+            total += file.sizeBytes
+        }
+        return null
+    }
+}
+
 sealed class HandshakeState {
     object Idle : HandshakeState()
     data class AwaitingApproval(
@@ -94,6 +121,7 @@ class DeviceHandshakeManager(private val securityManager: TransferSecurityManage
         offer: ProximityHandshakeOffer,
         receiverDeviceId: String
     ): HandshakeState {
+        ProximityOfferValidator.error(offer)?.let { return HandshakeState.Failed(it) }
         return try {
             val sessionKey = securityManager.deriveSessionKey(
                 remotePublicKeyBase64 = offer.senderPublicKeyBase64,
@@ -118,6 +146,9 @@ class DeviceHandshakeManager(private val securityManager: TransferSecurityManage
         offer: ProximityHandshakeOffer,
         response: ProximityHandshakeResponse
     ): HandshakeState {
+        if (response.sessionId != offer.sessionId) {
+            return HandshakeState.Failed("Receiver response session mismatch.")
+        }
         if (!response.accepted) {
             return HandshakeState.Rejected(response.rejectionReason ?: "Transfer declined by receiver.")
         }

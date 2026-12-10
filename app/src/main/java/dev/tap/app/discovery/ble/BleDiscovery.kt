@@ -5,15 +5,11 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.*
 import android.content.Context
-import android.os.ParcelUuid
 import dev.tap.app.protocol.ConnectionMethod
 import dev.tap.app.protocol.SessionOffer
-import dev.tap.app.protocol.TapProtocol
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.charset.StandardCharsets
-import java.util.UUID
 
 sealed class BleDiscoveryEvent {
     object Idle : BleDiscoveryEvent()
@@ -36,8 +32,7 @@ class BleDiscovery(private val context: Context) {
     private val _events = MutableStateFlow<BleDiscoveryEvent>(BleDiscoveryEvent.Idle)
     val events: StateFlow<BleDiscoveryEvent> = _events.asStateFlow()
 
-    private val serviceUuid = UUID.fromString(TapProtocol.BLE_SERVICE_UUID)
-    private val parcelUuid = ParcelUuid(serviceUuid)
+    private val manufacturerId = 0xFFFF // Bluetooth SIG internal-use company identifier.
 
     val isAvailable: Boolean get() = bluetoothAdapter != null
     val isEnabled: Boolean get() = bluetoothAdapter?.isEnabled == true
@@ -62,22 +57,14 @@ class BleDiscovery(private val context: Context) {
             .setTimeout(60000)
             .build()
 
-        // Truncate payload to fit in BLE 31-byte advertising packet:
-        // Host address + port + truncated session ID
-        val hostParts = offer.hostAddress.split(".")
-        val compactData = if (hostParts.size == 4) {
-            val ipBytes = hostParts.map { it.toInt().toByte() }.toByteArray()
-            val portBytes = byteArrayOf((offer.port shr 8).toByte(), (offer.port and 0xFF).toByte())
-            val sessionPrefix = offer.sessionId.take(8).toByteArray(StandardCharsets.UTF_8)
-            ipBytes + portBytes + sessionPrefix
-        } else {
-            offer.sessionId.take(16).toByteArray(StandardCharsets.UTF_8)
+        val compactData = BleAdvertisementCodec.encode(offer) ?: run {
+            _events.value = BleDiscoveryEvent.Error("Cannot advertise without a valid local IPv4 address and session")
+            return
         }
 
         val data = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
-            .addServiceUuid(parcelUuid)
-            .addServiceData(parcelUuid, compactData)
+            .setIncludeDeviceName(false)
+            .addManufacturerData(manufacturerId, compactData)
             .build()
 
         advertiser?.startAdvertising(settings, data, advertiseCallback)
@@ -106,7 +93,11 @@ class BleDiscovery(private val context: Context) {
         }
 
         val filter = ScanFilter.Builder()
-            .setServiceUuid(parcelUuid)
+            .setManufacturerData(
+                manufacturerId,
+                byteArrayOf(BleAdvertisementCodec.VERSION),
+                byteArrayOf(0xFF.toByte())
+            )
             .build()
 
         val settings = ScanSettings.Builder()
@@ -140,28 +131,19 @@ class BleDiscovery(private val context: Context) {
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult?) {
             result ?: return
-            val name = result.device.name ?: result.scanRecord?.deviceName ?: "TAP Device"
             val address = result.device.address
 
-            val serviceData = result.scanRecord?.getServiceData(parcelUuid)
-            var offer: SessionOffer? = null
-
-            if (serviceData != null && serviceData.size >= 6) {
-                val ip = "${serviceData[0].toInt() and 0xFF}.${serviceData[1].toInt() and 0xFF}.${serviceData[2].toInt() and 0xFF}.${serviceData[3].toInt() and 0xFF}"
-                val port = ((serviceData[4].toInt() and 0xFF) shl 8) or (serviceData[5].toInt() and 0xFF)
-                val sessionPrefix = if (serviceData.size > 6) {
-                    String(serviceData.copyOfRange(6, serviceData.size), StandardCharsets.UTF_8)
-                } else "ble_session"
-
-                offer = SessionOffer(
-                    sessionId = sessionPrefix,
-                    deviceName = name,
-                    publicKeyBase64 = "",
-                    connectionMethod = ConnectionMethod.BLE,
-                    hostAddress = ip,
-                    port = port
-                )
-            }
+            val compact = result.scanRecord?.getManufacturerSpecificData(manufacturerId)
+            val payload = compact?.let(BleAdvertisementCodec::decode) ?: return
+            val name = payload.deviceName.ifBlank { result.device.name ?: "TAP Device" }
+            val offer = SessionOffer(
+                sessionId = payload.sessionPrefix,
+                deviceName = name,
+                publicKeyBase64 = "",
+                connectionMethod = ConnectionMethod.BLE,
+                hostAddress = payload.hostAddress,
+                port = payload.port
+            )
 
             _events.value = BleDiscoveryEvent.DeviceFound(name, address, offer)
         }

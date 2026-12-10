@@ -75,6 +75,7 @@ class TapSignalingClient(
         private val codeToSessionMap = ConcurrentHashMap<String, String>()
         private const val SESSION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private const val SESSION_CODE_LENGTH = 8
+        private const val MAX_SIGNALING_MESSAGE_CHARS = 512 * 1024
         private val secureRandom = SecureRandom()
 
         fun normalizeSessionCode(raw: String): String {
@@ -100,6 +101,9 @@ class TapSignalingClient(
             }
             return "TAP-$suffix"
         }
+
+        fun isValidSessionCode(raw: String): Boolean =
+            normalizeSessionCode(raw).matches(Regex("^TAP-[A-Z0-9]{4,8}$"))
     }
 
     var currentSessionId: String? = null
@@ -121,6 +125,10 @@ class TapSignalingClient(
     private var joinRetryJob: Job? = null
     @Volatile
     private var hasHandshakeStarted: Boolean = false
+    @Volatile
+    private var isSessionHost: Boolean = false
+    @Volatile
+    private var hasAuthoritativeSessionId: Boolean = false
 
     fun getSignalingUrl(): String = prefs.getString(PREF_SIGNALING_URL, NTFY_WSS_BASE) ?: NTFY_WSS_BASE
 
@@ -188,9 +196,14 @@ class TapSignalingClient(
 
         currentSessionId?.let { sid ->
             localSessionRegistry[sid]?.remove(this)
+            if (isSessionHost) {
+                currentSessionCode?.let { code -> codeToSessionMap.remove(code, sid) }
+            }
         }
         currentSessionId = null
         currentSessionCode = null
+        isSessionHost = false
+        hasAuthoritativeSessionId = false
         activeTopic = null
     }
 
@@ -205,6 +218,8 @@ class TapSignalingClient(
         val sessionCode = generateSessionCode()
         currentSessionId = sessionId
         currentSessionCode = sessionCode
+        isSessionHost = true
+        hasAuthoritativeSessionId = true
 
         // Register in loopback registry
         localSessionRegistry.getOrPut(sessionId) { mutableListOf() }.add(this)
@@ -238,9 +253,13 @@ class TapSignalingClient(
     ): Boolean {
         this.localDeviceId = deviceId
         val normalized = normalizeSessionCode(codeOrId)
-        val targetSessionId = codeToSessionMap[normalized] ?: "sess_${normalized.replace("-", "").take(8)}"
+        if (!isValidSessionCode(normalized)) return false
+        val mappedSessionId = codeToSessionMap[normalized]
+        val targetSessionId = mappedSessionId ?: "sess_${normalized.replace("-", "").take(8)}"
         currentSessionId = targetSessionId
         currentSessionCode = normalized
+        isSessionHost = false
+        hasAuthoritativeSessionId = mappedSessionId != null
 
         localSessionRegistry.getOrPut(targetSessionId) { mutableListOf() }.add(this)
 
@@ -405,6 +424,10 @@ class TapSignalingClient(
     }
 
     private fun handleIncomingNtfyMessage(rawText: String) {
+        if (rawText.length > MAX_SIGNALING_MESSAGE_CHARS) {
+            Log.w(TAG, "Ignoring oversized signaling message")
+            return
+        }
         try {
             // Ntfy delivers JSON events: {"event":"message","topic":"...","message":"<payload>"}
             val jsonElement = json.parseToJsonElement(rawText)
@@ -412,6 +435,7 @@ class TapSignalingClient(
 
             if (eventType == "message") {
                 val innerMessage = jsonElement.jsonObject["message"]?.jsonPrimitive?.content ?: return
+                if (innerMessage.length > MAX_SIGNALING_MESSAGE_CHARS) return
                 val payload = json.decodeFromString<SignalingPayload>(innerMessage)
                 // Filter out echoes sent by this local device, but always accept SESSION_JOIN and targeted/broadcast messages
                 if (payload.senderId != localDeviceId && (payload.receiverId.isBlank() || payload.receiverId == localDeviceId || payload.type == SignalingType.SESSION_JOIN)) {
@@ -430,10 +454,13 @@ class TapSignalingClient(
     }
 
     fun handleIncomingPayload(payload: SignalingPayload) {
+        if (!acceptAndAdoptSession(payload)) return
+
         scope.launch(Dispatchers.Main) {
             when (payload.type) {
                 SignalingType.SESSION_CREATED -> {
-                    listener?.onSessionCreated(payload.sessionId, payload.sessionCode)
+                    // A receiver uses this replayed announcement to learn the host's real session ID.
+                    // onSessionCreated is sender-only UI state and is emitted locally by createSession().
                 }
                 SignalingType.SESSION_JOIN -> {
                     val peerId = if (payload.receiverId.isNotBlank()) payload.receiverId else payload.senderId
@@ -466,6 +493,35 @@ class TapSignalingClient(
                 else -> {}
             }
         }
+    }
+
+    @Synchronized
+    private fun acceptAndAdoptSession(payload: SignalingPayload): Boolean {
+        val expectedCode = currentSessionCode ?: return false
+        if (normalizeSessionCode(payload.sessionCode) != normalizeSessionCode(expectedCode)) return false
+        if (payload.senderId == localDeviceId) return false
+
+        if (isSessionHost) {
+            // A remote joiner only knows the pairing code until the host answers, so its provisional
+            // session ID must not be used to reject the initial join request.
+            return payload.type == SignalingType.SESSION_JOIN || payload.sessionId == currentSessionId
+        }
+
+        if (payload.type == SignalingType.SESSION_JOIN) return false
+        if (hasAuthoritativeSessionId) return payload.sessionId == currentSessionId
+        if (!payload.sessionId.matches(Regex("^sess_[A-Za-z0-9_-]{8,64}$"))) return false
+
+        val previousId = currentSessionId
+        if (previousId != payload.sessionId) {
+            previousId?.let { localSessionRegistry[it]?.remove(this) }
+            currentSessionId = payload.sessionId
+            localSessionRegistry.getOrPut(payload.sessionId) { mutableListOf() }.let { peers ->
+                if (!peers.contains(this)) peers.add(this)
+            }
+            codeToSessionMap[expectedCode] = payload.sessionId
+        }
+        hasAuthoritativeSessionId = true
+        return true
     }
 
     // ---------------------------------------------------------------------------------------------

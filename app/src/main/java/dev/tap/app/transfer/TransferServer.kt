@@ -65,6 +65,7 @@ class TransferServer(
     }
 
     private suspend fun handleClient(socket: Socket) = withContext(Dispatchers.IO) {
+        socket.soTimeout = SOCKET_TIMEOUT_MS
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
 
@@ -72,6 +73,8 @@ class TransferServer(
             // 1. Read peer SessionOffer / Handshake
             val offerJson = input.readUTF()
             val peerOffer = TapProtocol.json.decodeFromString<SessionOffer>(offerJson)
+            require(peerOffer.protocolVersion == TapProtocol.PROTOCOL_VERSION) { "Unsupported protocol version" }
+            require(peerOffer.publicKeyBase64.length in 64..2048) { "Invalid peer public key" }
 
             // Complete ECDH Key Exchange
             val sharedSecret = sessionManager.completeHandshake(
@@ -90,6 +93,8 @@ class TransferServer(
             // 2. Read TransferRequest
             val requestJson = input.readUTF()
             val request = TapProtocol.json.decodeFromString<TransferRequest>(requestJson)
+            require(request.sessionId == peerOffer.sessionId) { "Transfer session mismatch" }
+            TapProtocolValidator.requestError(request)?.let { throw IllegalArgumentException(it) }
             _pendingRequest.value = request
             _progress.value = TransferProgress(
                 totalBytes = request.totalBytes,
@@ -100,7 +105,7 @@ class TransferServer(
             // 3. Await receiver user's explicit accept/reject decision
             val deferred = CompletableDeferred<Boolean>()
             acceptContinuation = deferred
-            val accepted = deferred.await()
+            val accepted = withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { deferred.await() } ?: false
 
             // Send acceptance response to peer
             val response = TransferResponse(
@@ -159,12 +164,17 @@ class TransferServer(
                 while (fileBytesReceived < manifest.sizeBytes) {
                     val headerJson = input.readUTF()
                     val header = TapProtocol.json.decodeFromString<ChunkHeader>(headerJson)
+                    TapProtocolValidator.chunkError(header, manifest, fileIndex, fileBytesReceived)?.let {
+                        throw IllegalArgumentException(it)
+                    }
 
                     val encryptedChunk = ByteArray(header.size)
                     input.readFully(encryptedChunk)
 
                     val nonce = android.util.Base64.decode(header.nonceBase64, android.util.Base64.NO_WRAP)
+                    require(nonce.size == 12) { "Invalid AES-GCM nonce" }
                     val decryptedChunk = TapSecurity.decrypt(encryptedChunk, sharedSecret, nonce)
+                    require(decryptedChunk.size <= manifest.sizeBytes - fileBytesReceived) { "Chunk exceeds declared file size" }
 
                     fileOut.write(decryptedChunk)
                     fileBytesReceived += decryptedChunk.size
@@ -201,6 +211,7 @@ class TransferServer(
 
                 // 6. Save verified file to public storage
                 val finalUri = FileManager.saveVerifiedFile(context, tempFile, manifest.fileName, manifest.mimeType)
+                    ?: throw IOException("Unable to save verified file ${manifest.fileName}")
 
                 // Send confirmation to sender
                 val completeMsg = TransferComplete(
@@ -223,7 +234,7 @@ class TransferServer(
                         status = TransferStatus.COMPLETED,
                         peerName = request.senderName,
                         connectionMethod = "Direct Wi-Fi",
-                        filePath = finalUri?.toString()
+                        filePath = finalUri.toString()
                     )
                 )
 
@@ -257,6 +268,9 @@ class TransferServer(
     }
 
     companion object {
+        private const val SOCKET_TIMEOUT_MS = 90_000
+        private const val APPROVAL_TIMEOUT_MS = 120_000L
+
         fun getLocalIpAddress(): String {
             return dev.tap.app.capabilities.CompatibilityEngine.getBestLocalIpv4Address() ?: "127.0.0.1"
         }

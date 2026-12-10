@@ -14,6 +14,7 @@ import dev.tap.app.protocol.TransferStatus
 import dev.tap.app.proximity.*
 import dev.tap.app.preferences.TapPreferencesRepository
 import dev.tap.app.webrtc.model.FileManifestDto
+import dev.tap.app.webrtc.model.FileManifestValidator
 import dev.tap.app.webrtc.model.SignalingPayload
 import dev.tap.app.webrtc.signaling.SignalingListener
 import dev.tap.app.webrtc.signaling.TapSignalingClient
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.webrtc.IceCandidate
+import java.io.IOException
 import java.util.UUID
 
 sealed class AnywhereEngineState {
@@ -165,13 +167,16 @@ class AnywhereTransferEngine(
                 val manifests = files.map { file ->
                     val sha = context.contentResolver.openInputStream(file.uri)?.use { stream ->
                         TransferSecurityManager.calculateStreamHash(stream)
-                    } ?: "0000000000000000000000000000000000000000000000000000000000000000"
+                    } ?: throw IOException("Cannot read ${file.name}")
                     FileManifestDto(
                         name = file.name,
                         sizeBytes = file.sizeBytes,
                         mimeType = file.mimeType,
                         sha256 = sha
                     )
+                }
+                FileManifestValidator.error(manifests, manifests.sumOf { it.sizeBytes })?.let {
+                    throw IllegalArgumentException(it)
                 }
                 pendingManifests = manifests
 
@@ -214,6 +219,10 @@ class AnywhereTransferEngine(
     // ---------------------------------------------------------------------------------------------
     fun joinAnywhereShare(codeOrId: String) {
         val normalized = TapSignalingClient.normalizeSessionCode(codeOrId)
+        if (!TapSignalingClient.isValidSessionCode(normalized)) {
+            _engineState.value = AnywhereEngineState.Error("Enter a valid TAP pairing code.")
+            return
+        }
         _engineState.value = AnywhereEngineState.CreatingSession("Connecting to $normalized...")
 
         isDataChannelReady = false
@@ -317,6 +326,16 @@ class AnywhereTransferEngine(
     }
 
     override fun onTransferManifestReceived(payload: SignalingPayload) {
+        FileManifestValidator.error(payload.files, payload.totalBytes)?.let { reason ->
+            signalingClient.sendTransferResponse(
+                accepted = false,
+                sasCode = null,
+                publicKey = null,
+                reason = reason
+            )
+            _engineState.value = AnywhereEngineState.Error("Rejected invalid transfer: $reason")
+            return
+        }
         val sid = payload.sessionId
         val remotePub = payload.publicKeyBase64 ?: ""
         remotePublicKeyBase64 = remotePub
@@ -465,24 +484,26 @@ class AnywhereTransferEngine(
     override fun onBinaryMessageReceived(data: ByteArray) {
         chunkTransport.handleIncomingBinaryFrame(
             bytes = data,
-            onFileVerified = { name -> },
-            onAllCompleted = { count, bytes ->
-                ProximityNdefRepository.clearProximitySession()
-                _engineState.value = AnywhereEngineState.Completed(count, bytes)
+            onFileVerified = { fileIndex, manifest, uri ->
                 scope.launch {
                     historyRepo.insert(
                         TransferRecord(
-                            transferId = signalingClient.currentSessionId ?: UUID.randomUUID().toString(),
-                            fileName = "$count files",
-                            fileSize = bytes,
-                            mimeType = "application/octet-stream",
+                            transferId = "${signalingClient.currentSessionId ?: UUID.randomUUID()}_$fileIndex",
+                            fileName = manifest.name,
+                            fileSize = manifest.sizeBytes,
+                            mimeType = manifest.mimeType,
                             direction = TransferDirection.RECEIVED,
                             status = TransferStatus.COMPLETED,
                             peerName = remoteDeviceName,
-                            connectionMethod = "WebRTC Anywhere"
+                            connectionMethod = "WebRTC Anywhere",
+                            filePath = uri.toString()
                         )
                     )
                 }
+            },
+            onAllCompleted = { count, bytes ->
+                ProximityNdefRepository.clearProximitySession()
+                _engineState.value = AnywhereEngineState.Completed(count, bytes)
             },
             onError = { err ->
                 _engineState.value = AnywhereEngineState.Error(err)

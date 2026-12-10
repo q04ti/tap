@@ -1,4 +1,4 @@
-# TAP UNIVERSAL (v1.6.0) — Trusted Groups, Resend, Previews & Adaptive Themes
+# TAP UNIVERSAL (v1.7.0) — Secure Multi-File Sharing, Text Notes & Searchable Activity
 
 TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (optimized for modern Samsung Galaxy devices and compatible down to Android 7.0 / API 24).
 
@@ -12,7 +12,7 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 - **Application Name**: TAP
 - **Application ID**: `dev.tap.app`
-- **Version**: `1.6` (VersionCode: `8`)
+- **Version**: `1.7` (VersionCode: `9`)
 - **Min SDK**: API 24 (Android 7.0 Nougat)
 - **Compile SDK**: API 36 (Android 16)
 - **Target SDK**: API 36
@@ -20,10 +20,22 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 - **Release APK Location**: `app/build/outputs/apk/release/` (signed only when release signing variables are supplied)
 - **COTURN Deployment Guide**: [`COTURN_DEPLOYMENT.md`](COTURN_DEPLOYMENT.md)
 - **GitHub Repository**: [https://github.com/q04ti/tap](https://github.com/q04ti/tap)
+- **Latest installable APKs**: [GitHub Releases](https://github.com/q04ti/tap/releases/latest)
 
 ---
 
-## 2. NEW in v1.6.0: Complete Sharing Workflow Upgrade
+## 2. NEW in v1.7.0: Reliability, Security & Everyday Utilities
+
+- **Text and clipboard sharing**: create a named `.txt` note or paste clipboard content directly into a transfer without another app.
+- **Searchable activity**: search by file, person, or connection method; filter failed/cancelled transfers; and open received files from history.
+- **Strict verified delivery**: senders only report success after the receiver verifies and saves every file, with per-file acknowledgements and timeouts.
+- **Safe multi-file encryption**: AES-GCM nonces are monotonic across the complete transfer and receivers reject replayed or out-of-order nonces.
+- **Hardened network inputs**: signaling, BLE advertisements, manifests, chunk sizes, indexes, totals, file headers, and session IDs are bounded and validated before allocation or storage.
+- **Reliable cross-device pairing**: remote and compact BLE session IDs are adopted consistently, while unrelated relay payloads and stale receiver state are rejected.
+- **Accurate received history**: Anywhere transfers now record each saved file and its URI, enabling direct open actions after verified receipt.
+- **Compact BLE discovery**: nearby advertisements fit Android's legacy 31-byte packet limit for wider device compatibility.
+
+### Previous v1.6.0 workflow upgrade
 
 TAP v1.6.0 completes the everyday sharing workflow while preserving the synchronized NFC connection animation introduced in v1.5.
 
@@ -116,17 +128,19 @@ TAP v1.6.0 completes the everyday sharing workflow while preserving the synchron
 ```bash
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
-**Results**: **51 unit tests executed, 0 failures, 0 errors**:
-- `WebRtcAnywhereTest`: 7 tests (Signaling payload serialization, session code formatting, manifest encoding, TURN ephemeral credential derivation, chunk frame header encoding/decoding, streaming SHA-256).
-- `ProximitySharingTest`: 13 tests (ECDH rotation, SAS matching, AES-GCM chunking, handshake state machine, SHA-256 integrity, NDEF repository, offer/response round-trip).
+**Results**: **64 unit tests executed, 0 failures, 0 errors**:
+- `WebRtcAnywhereTest`: 11 tests (signaling/session validation, bounded manifests and chunk frames, TURN credentials, streaming SHA-256).
+- `ProximitySharingTest`: 15 tests (ECDH rotation, SAS matching, AES-GCM nonce/replay checks, handshake validation, SHA-256 integrity, NDEF repository, offer/response round-trip).
 - `TapHostApduServiceTest`: 8 tests (ISO 7816-4 APDUs, Select AID, CC file, NDEF file read, proximity payload injection).
 - `CapabilitiesTest`: 3 tests (Hardware capability detection).
 - `ContactCardTest`: 5 tests (vCard 3.0/4.0 formatting, field privacy filters).
 - `TapSecurityTest`: 5 tests (Filename sanitization, MIME validation).
-- `TapProtocolTest`: 3 tests (JSON serialization).
+- `TapProtocolTest`: 5 tests (JSON serialization and hostile manifest/chunk rejection).
 - `SelectedFileTest`: 2 tests (File sizing and formatting).
 - `LocalHttpServerTest`: 2 tests (exact session-token validation and authenticated download-link generation).
 - `TapPreferencesRepositoryTest`: 3 tests (favorite-name normalization and nearby visibility policy).
+- `BleAdvertisementCodecTest`: 3 tests (legacy-packet sizing, endpoint round-trip, malformed payload rejection).
+- `SessionManagerTest`: 2 tests (advertised session adoption and unique BLE-prefix resolution).
 
 ### Compiling APKs
 ```bash

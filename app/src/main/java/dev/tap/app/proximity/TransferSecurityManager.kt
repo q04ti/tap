@@ -167,12 +167,24 @@ class TransferSecurityManager {
     /**
      * Decrypts an AES-256-GCM chunk and verifies the 128-bit authentication tag.
      */
-    fun decryptChunk(key: ByteArray, encryptedChunk: ByteArray): ByteArray {
+    fun decryptChunk(
+        key: ByteArray,
+        encryptedChunk: ByteArray,
+        expectedChunkIndex: Long? = null,
+        isSender: Boolean = true,
+        sessionId: String = "TAP_PROXIMITY"
+    ): ByteArray {
         if (encryptedChunk.size < 12 + 16) {
             throw IllegalArgumentException("Encrypted chunk is too short.")
         }
         val iv = ByteArray(12)
         System.arraycopy(encryptedChunk, 0, iv, 0, 12)
+        expectedChunkIndex?.let { expected ->
+            val expectedIv = constructIv(expected, isSender, sessionId)
+            if (!MessageDigest.isEqual(iv, expectedIv)) {
+                throw SecurityException("Unexpected or replayed encrypted chunk nonce.")
+            }
+        }
         val cipherTextLength = encryptedChunk.size - 12
         val cipherText = ByteArray(cipherTextLength)
         System.arraycopy(encryptedChunk, 12, cipherText, 0, cipherTextLength)

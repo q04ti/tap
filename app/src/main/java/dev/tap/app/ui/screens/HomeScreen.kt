@@ -95,6 +95,17 @@ fun HomeScreen(viewModel: TransferViewModel) {
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            receiveCodeInput = clipboard.primaryClip?.getItemAt(0)
+                                ?.coerceToText(context)?.toString().orEmpty().uppercase()
+                        }
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Paste code or link", fontSize = 12.sp)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -122,6 +133,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                             viewModel.navigateTo(TapScreen.TransferProgress)
                         }
                     },
+                    enabled = dev.tap.app.webrtc.signaling.TapSignalingClient.isValidSessionCode(receiveCodeInput),
                     colors = ButtonDefaults.buttonColors(containerColor = TapAccent, contentColor = TapInk),
                     shape = RoundedCornerShape(10.dp)
                 ) {

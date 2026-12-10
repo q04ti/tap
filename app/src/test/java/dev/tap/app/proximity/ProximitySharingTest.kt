@@ -79,6 +79,24 @@ class ProximitySharingTest {
     }
 
     @Test
+    fun testEncryptedChunkNonceIsMonotonicAndReplayChecked() {
+        val sender = TransferSecurityManager()
+        val receiver = TransferSecurityManager()
+        val sessionId = "session_nonce_check"
+        val senderKey = sender.deriveSessionKey(receiver.getPublicKeyBase64(), sessionId, "a", "b")
+        val receiverKey = receiver.deriveSessionKey(sender.getPublicKeyBase64(), sessionId, "a", "b")
+        val encrypted = sender.encryptChunk(senderKey, 7, "payload".toByteArray(), true, sessionId)
+
+        assertEquals(
+            "payload",
+            String(receiver.decryptChunk(receiverKey, encrypted, 7, true, sessionId))
+        )
+        assertThrows(SecurityException::class.java) {
+            receiver.decryptChunk(receiverKey, encrypted, 8, true, sessionId)
+        }
+    }
+
+    @Test
     fun testShortAuthenticationStringMitmProtection() {
         val sessionId = "session_secure_sas_123"
 
@@ -251,15 +269,15 @@ class ProximitySharingTest {
     @Test
     fun testOfferSerializationRoundTrip() {
         val files = listOf(
-            ProximityFileManifest("photo.jpg", 1024 * 1024 * 3, "image/jpeg", "abcd1234efgh5678"),
-            ProximityFileManifest("archive.zip", 1024 * 1024 * 10, "application/zip", "1234abcd5678efgh")
+            ProximityFileManifest("photo.jpg", 1024 * 1024 * 3, "image/jpeg", "a".repeat(64)),
+            ProximityFileManifest("archive.zip", 1024 * 1024 * 10, "application/zip", "b".repeat(64))
         )
 
         val originalOffer = ProximityHandshakeOffer(
             sessionId = "sess_p2p_4455",
             senderDeviceName = "Galaxy A54 5G",
             senderDeviceId = "tap_device_a54",
-            senderPublicKeyBase64 = "BMk38dj92kd82==",
+            senderPublicKeyBase64 = "A".repeat(96),
             hostAddress = "192.168.49.1",
             port = 8990,
             files = files,
@@ -281,12 +299,30 @@ class ProximitySharingTest {
         assertEquals("photo.jpg", deserialized.files[0].name)
         assertEquals(1024 * 1024 * 3L, deserialized.files[0].sizeBytes)
         assertEquals("image/jpeg", deserialized.files[0].mimeType)
-        assertEquals("abcd1234efgh5678", deserialized.files[0].sha256)
+        assertEquals("a".repeat(64), deserialized.files[0].sha256)
 
         assertEquals("archive.zip", deserialized.files[1].name)
         assertEquals(1024 * 1024 * 10L, deserialized.files[1].sizeBytes)
         assertEquals("application/zip", deserialized.files[1].mimeType)
-        assertEquals("1234abcd5678efgh", deserialized.files[1].sha256)
+        assertEquals("b".repeat(64), deserialized.files[1].sha256)
+    }
+
+    @Test
+    fun testOfferValidatorRejectsOversizedOrInvalidManifests() {
+        val base = ProximityHandshakeOffer(
+            sessionId = "session_valid",
+            senderDeviceName = "Phone",
+            senderDeviceId = "device",
+            senderPublicKeyBase64 = "A".repeat(96),
+            hostAddress = "192.168.1.2",
+            port = 8990,
+            files = listOf(ProximityFileManifest("file.txt", 1, "text/plain", "a".repeat(64)))
+        )
+        assertNull(ProximityOfferValidator.error(base))
+        assertNotNull(ProximityOfferValidator.error(base.copy(port = 0)))
+        assertNotNull(ProximityOfferValidator.error(base.copy(files = emptyList())))
+        assertNotNull(ProximityOfferValidator.error(base.copy(files = listOf(base.files[0].copy(sizeBytes = -1)))))
+        assertNotNull(ProximityOfferValidator.error(base.copy(files = listOf(base.files[0].copy(sha256 = "bad")))))
     }
 
     @Test

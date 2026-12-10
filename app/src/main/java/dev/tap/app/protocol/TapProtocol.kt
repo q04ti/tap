@@ -11,6 +11,10 @@ object TapProtocol {
     const val DEFAULT_PORT = 8989
     const val MAX_CONTROL_MESSAGE_BYTES = 16 * 1024
     const val DEFAULT_CHUNK_BYTES = 256 * 1024 // 256 KB chunk size
+    const val MAX_ENCRYPTED_CHUNK_BYTES = DEFAULT_CHUNK_BYTES + 32
+    const val MAX_FILES_PER_TRANSFER = 1_000
+    const val MAX_FILE_BYTES = 100L * 1024 * 1024 * 1024
+    const val MAX_TRANSFER_BYTES = 1_000L * 1024 * 1024 * 1024
     const val BLE_SERVICE_UUID = "0000FA01-0000-1000-8000-00805F9B34FB"
     const val NFC_AID = "F04E464354415000"
 
@@ -93,6 +97,49 @@ data class TransferComplete(
     val sha256: String,
     val success: Boolean = true
 )
+
+object TapProtocolValidator {
+    private val sha256Pattern = Regex("^[0-9a-fA-F]{64}$")
+
+    fun requestError(request: TransferRequest): String? {
+        if (request.sessionId.isBlank()) return "Missing session ID"
+        if (request.senderName.isBlank() || request.senderName.length > 128) return "Invalid sender name"
+        if (request.files.isEmpty() || request.files.size > TapProtocol.MAX_FILES_PER_TRANSFER) return "Invalid file count"
+
+        var calculatedTotal = 0L
+        request.files.forEach { file ->
+            if (file.transferId.isBlank() || file.transferId.length > 192) return "Invalid transfer ID"
+            if (file.fileName.isBlank() || file.fileName.length > 255) return "Invalid file name"
+            if (file.mimeType.length > 255) return "Invalid MIME type"
+            if (file.sizeBytes !in 0..TapProtocol.MAX_FILE_BYTES) return "Invalid file size"
+            if (!sha256Pattern.matches(file.sha256)) return "Invalid SHA-256 manifest"
+            if (calculatedTotal > TapProtocol.MAX_TRANSFER_BYTES - file.sizeBytes) return "Transfer is too large"
+            calculatedTotal += file.sizeBytes
+        }
+        if (request.totalBytes != calculatedTotal || calculatedTotal > TapProtocol.MAX_TRANSFER_BYTES) {
+            return "Transfer size does not match manifest"
+        }
+        return null
+    }
+
+    fun chunkError(
+        header: ChunkHeader,
+        manifest: TransferManifest,
+        expectedFileIndex: Int,
+        bytesAlreadyReceived: Long
+    ): String? {
+        if (header.transferId != manifest.transferId || header.fileIndex != expectedFileIndex) return "Chunk target mismatch"
+        if (header.chunkIndex < 0 || header.totalChunks <= 0 || header.chunkIndex >= header.totalChunks) return "Invalid chunk index"
+        val expectedChunks = (manifest.sizeBytes + TapProtocol.DEFAULT_CHUNK_BYTES - 1) / TapProtocol.DEFAULT_CHUNK_BYTES
+        if (header.totalChunks != expectedChunks) return "Invalid chunk count"
+        if (header.offset != bytesAlreadyReceived) return "Unexpected chunk offset"
+        if (header.size !in 16..TapProtocol.MAX_ENCRYPTED_CHUNK_BYTES) return "Invalid encrypted chunk size"
+        val remaining = manifest.sizeBytes - bytesAlreadyReceived
+        val expectedLast = remaining <= TapProtocol.DEFAULT_CHUNK_BYTES
+        if (header.isLastChunk != expectedLast) return "Incorrect final-chunk marker"
+        return null
+    }
+}
 
 @Serializable
 sealed class ControlMessage {

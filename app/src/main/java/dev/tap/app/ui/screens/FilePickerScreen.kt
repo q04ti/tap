@@ -1,6 +1,9 @@
 package dev.tap.app.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -30,9 +33,72 @@ import dev.tap.app.ui.viewmodels.TransferViewModel
 
 @Composable
 fun FilePickerScreen(viewModel: TransferViewModel) {
+    val context = LocalContext.current
     val stagedFiles by viewModel.stagedAnywhereFiles.collectAsState()
+    val userMessage by viewModel.userMessage.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
     var previewFile by remember { mutableStateOf<ProximityFile?>(null) }
+    var showTextDialog by remember { mutableStateOf(false) }
+    var noteTitle by remember { mutableStateOf("") }
+    var noteContent by remember { mutableStateOf("") }
+
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearUserMessage()
+        }
+    }
+
+    if (showTextDialog) {
+        AlertDialog(
+            onDismissRequest = { showTextDialog = false },
+            title = { Text("Share Text or Clipboard", color = TapText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = noteTitle,
+                        onValueChange = { noteTitle = it.take(80) },
+                        label = { Text("Title (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = noteContent,
+                        onValueChange = { noteContent = it.take(100_000) },
+                        label = { Text("Text") },
+                        minLines = 5,
+                        maxLines = 10,
+                        supportingText = { Text("${noteContent.length} / 100,000 characters") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val pasted = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (pasted.isNotBlank()) noteContent = pasted.take(100_000)
+                        }
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Paste clipboard")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.stageTextNote(noteTitle, noteContent)
+                        showTextDialog = false
+                        noteTitle = ""
+                        noteContent = ""
+                    },
+                    enabled = noteContent.isNotBlank()
+                ) { Text("Add to transfer") }
+            },
+            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancel") } },
+            containerColor = TapPanel
+        )
+    }
 
     previewFile?.let { file ->
         FilePreviewDialog(file = file, onDismiss = { previewFile = null })
@@ -99,6 +165,9 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                 }
                 CategoryChip("All Files", Icons.Rounded.FolderOpen, modifier = Modifier.weight(1f)) {
                     docPicker.launch(arrayOf("*/*"))
+                }
+                CategoryChip("Text", Icons.Rounded.Notes, modifier = Modifier.weight(1f)) {
+                    showTextDialog = true
                 }
             }
 

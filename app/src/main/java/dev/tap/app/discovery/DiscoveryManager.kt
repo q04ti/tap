@@ -9,6 +9,7 @@ import dev.tap.app.nfc.NfcCapabilities
 import dev.tap.app.protocol.ConnectionMethod
 import dev.tap.app.protocol.SessionOffer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,11 +38,14 @@ class DiscoveryManager(
 
     private val _discoveredDevices = MutableStateFlow<List<SessionOffer>>(emptyList())
     val discoveredDevices: StateFlow<List<SessionOffer>> = _discoveredDevices.asStateFlow()
+    private var scanCollectionJob: Job? = null
 
     val nfcCapabilities: NfcCapabilities get() = NfcCapabilities.from(context)
     val bleAvailable: Boolean get() = bleDiscovery.isAvailable && bleDiscovery.isEnabled
 
     fun startListeningForNearby(activity: Activity, scope: CoroutineScope) {
+        scanCollectionJob?.cancel()
+        _discoveredDevices.value = emptyList()
         _state.value = DiscoveryState.Searching(
             ConnectionMethod.NFC_HCE,
             "Ready for NFC tap or BLE discovery..."
@@ -60,7 +64,7 @@ class DiscoveryManager(
         // 2. Start BLE Scanning
         if (bleAvailable) {
             bleDiscovery.startScanning()
-            scope.launch {
+            scanCollectionJob = scope.launch {
                 bleDiscovery.events.collect { event ->
                     when (event) {
                         is BleDiscoveryEvent.DeviceFound -> {
@@ -89,6 +93,8 @@ class DiscoveryManager(
     }
 
     fun stopAll(activity: Activity?) {
+        scanCollectionJob?.cancel()
+        scanCollectionJob = null
         activity?.let { NfcSessionExchange.disableReaderMode(it) }
         bleDiscovery.stopScanning()
         bleDiscovery.stopAdvertising()
