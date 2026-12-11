@@ -13,6 +13,7 @@ import androidx.core.net.toUri
 import androidx.core.content.FileProvider
 import dev.tap.app.capabilities.CompatibilityEngine
 import dev.tap.app.capabilities.DeviceCapabilities
+import dev.tap.app.capabilities.DeviceDiagnosticsReport
 import dev.tap.app.contacts.ContactCard
 import dev.tap.app.contacts.ContactCardRepository
 import dev.tap.app.discovery.DiscoveryManager
@@ -21,6 +22,7 @@ import dev.tap.app.discovery.ble.BleDiscovery
 import dev.tap.app.discovery.nfc.NfcTagWriter
 import dev.tap.app.discovery.qr.QrCodeGenerator
 import dev.tap.app.history.TransferHistoryRepository
+import dev.tap.app.history.TransferHistoryExport
 import dev.tap.app.history.data.TransferRecord
 import dev.tap.app.native.NativeSharingAdapter
 import dev.tap.app.navigation.TapScreen
@@ -156,6 +158,15 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         anywhereEngine.removeStagedFile(file)
         proximityEngine.removeStagedFile(file)
         _selectedFiles.value = _selectedFiles.value.filterNot { it.uri == file.uri }
+    }
+
+    fun moveStagedAnywhereFile(file: dev.tap.app.proximity.ProximityFile, offset: Int) {
+        anywhereEngine.moveStagedFile(file, offset)
+        proximityEngine.moveStagedFile(file, offset)
+        val current = _selectedFiles.value
+        val currentIndex = current.indexOfFirst { it.uri == file.uri }
+        if (currentIndex == -1) return
+        _selectedFiles.value = TransferQueue.move(current, currentIndex, offset)
     }
 
     fun clearStagedAnywhereFiles() {
@@ -626,6 +637,35 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         _capabilities.value = CompatibilityEngine.detectCapabilities(getApplication())
     }
 
+    fun shareDiagnosticsReport() {
+        val report = DeviceDiagnosticsReport.generate(
+            capabilities = _capabilities.value,
+            appVersion = dev.tap.app.BuildConfig.VERSION_NAME,
+            includePrivateNetworkDetails = false
+        )
+        shareGeneratedTextFile(
+            fileName = "tap_diagnostics_${System.currentTimeMillis()}.txt",
+            mimeType = "text/plain",
+            content = report,
+            chooserTitle = "Share TAP diagnostics"
+        )
+    }
+
+    fun sharePairingLink(link: String) {
+        if (!link.startsWith("https://tap.dev/s/")) {
+            _userMessage.value = "The pairing link is invalid."
+            return
+        }
+        val app = getApplication<Application>()
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Receive files with TAP")
+            putExtra(Intent.EXTRA_TEXT, "Open this TAP pairing link to receive files:\n$link")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        app.startActivity(Intent.createChooser(intent, "Share pairing link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     // Contact Card Management
     fun updateContactCard(card: ContactCard) {
         _contactCard.value = card
@@ -858,9 +898,46 @@ class TransferViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportHistory() {
+        val records = historyRepo.records.value
+        if (records.isEmpty()) {
+            _userMessage.value = "There is no transfer history to export."
+            return
+        }
+        shareGeneratedTextFile(
+            fileName = "tap_activity_${System.currentTimeMillis()}.csv",
+            mimeType = "text/csv",
+            content = TransferHistoryExport.toCsv(records),
+            chooserTitle = "Export TAP activity"
+        )
+    }
+
     fun deleteHistoryRecord(id: Long) {
         viewModelScope.launch {
             historyRepo.deleteById(id)
+        }
+    }
+
+    private fun shareGeneratedTextFile(
+        fileName: String,
+        mimeType: String,
+        content: String,
+        chooserTitle: String
+    ) {
+        try {
+            val app = getApplication<Application>()
+            val directory = File(app.cacheDir, "exports").apply { mkdirs() }
+            val file = File(directory, fileName)
+            file.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            app.startActivity(Intent.createChooser(intent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            _userMessage.value = "Could not create export: ${e.localizedMessage ?: "Unknown error"}"
         }
     }
 

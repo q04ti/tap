@@ -6,6 +6,7 @@ import android.os.Build
 import dev.tap.app.discovery.nfc.NfcSessionExchange
 import dev.tap.app.transfer.LocalHttpServer
 import dev.tap.app.transfer.SelectedFile
+import dev.tap.app.transfer.TransferQueue
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -121,6 +122,13 @@ class ProximitySharingEngine(private val context: Context) {
             deactivatePhysicalTapToShare()
             _engineState.value = ProximityEngineState.Idle
         }
+    }
+
+    fun moveStagedFile(file: ProximityFile, offset: Int) {
+        val current = _stagedFiles.value
+        val currentIndex = current.indexOfFirst { it.uri == file.uri }
+        if (currentIndex == -1) return
+        _stagedFiles.value = TransferQueue.move(current, currentIndex, offset)
     }
 
     fun clearStagedFiles() {

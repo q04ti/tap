@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0 — in development
+
+### Added
+
+- Reorderable staged transfer queue with accessible move controls.
+- Transfer preflight summary with size, duration estimate, duplicate, empty-file, oversized-file, and large-batch warnings.
+- Ten-minute pairing-code expiry with a live countdown and automatic stale-session cleanup.
+- Native pairing-link sharing from the active session.
+- CSV activity export with spreadsheet-formula injection protection.
+- Privacy-redacted device diagnostics reports for support and real-device testing.
+- Activity dashboard totals for completed transfers, transferred data, and issues.
+
+### UI and verification
+
+- Refined queue cards, pairing panels, Activity metrics, diagnostics controls, spacing, hierarchy, and accessibility labels while preserving TAP's dark/lime identity.
+- 74 JVM unit tests: 0 failures, 0 errors, 0 skipped.
+- Android lint and release vital lint: 0 errors.
+- Physical NFC/HCE, BLE radio, Wi-Fi Direct, camera, and cross-carrier TURN behavior still require validation on representative real devices.
+
 ## 1.7.1 — 2026-12-11
 
 - Replaced rotating CI debug signing with a persistent release certificate.

@@ -37,6 +37,7 @@ import dev.tap.app.ui.theme.AnthropicSerifDisplay
 import dev.tap.app.ui.theme.AnthropicSerifText
 import dev.tap.app.ui.viewmodels.TransferViewModel
 import dev.tap.app.webrtc.AnywhereEngineState
+import dev.tap.app.webrtc.PairingSessionExpiry
 import dev.tap.app.webrtc.WebRtcTransportType
 
 @Composable
@@ -136,6 +137,7 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                     }
                 } else if (anywhereState is AnywhereEngineState.WaitingForPeer) {
                     val waiting = anywhereState as AnywhereEngineState.WaitingForPeer
+                    val secondsRemaining = rememberPairingSecondsRemaining(waiting.expiresAtMillis)
                     val qrBitmap = remember(waiting.sessionCode) {
                         QrCodeGenerator.generateQrBitmap("https://tap.dev/s/${waiting.sessionCode}", 500, 500)
                     }
@@ -165,6 +167,15 @@ fun TransferProgressScreen(viewModel: TransferViewModel) {
                                     fontFamily = AnthropicSerifDisplay
                                 )
                                 Spacer(Modifier.height(6.dp))
+
+                                Text(
+                                    "Expires in ${PairingSessionExpiry.format(secondsRemaining)}",
+                                    color = TapAccent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = AnthropicSerifText
+                                )
+                                Spacer(Modifier.height(10.dp))
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

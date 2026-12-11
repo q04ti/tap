@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import dev.tap.app.history.data.TransferRecord
+import dev.tap.app.history.TransferHistoryExport
 import dev.tap.app.navigation.TapScreen
 import dev.tap.app.protocol.TransferDirection
+import dev.tap.app.proximity.ProximityFile
 import dev.tap.app.ui.components.*
 import dev.tap.app.ui.theme.AnthropicSerifDisplay
 import dev.tap.app.ui.theme.AnthropicSerifText
@@ -35,6 +37,7 @@ fun HistoryScreen(viewModel: TransferViewModel) {
     val context = LocalContext.current
     val records by viewModel.historyRepo.records.collectAsState()
     val userMessage by viewModel.userMessage.collectAsState()
+    val summary = remember(records) { TransferHistoryExport.summarize(records) }
     var selectedFilter by remember { mutableStateOf("All") } // "All", "Sent", "Received"
     var searchQuery by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -105,6 +108,16 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                     actions = {
                         if (records.isNotEmpty()) {
                             IconButton(
+                                onClick = { viewModel.exportHistory() },
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(TapPanel)
+                            ) {
+                                Icon(Icons.Rounded.FileDownload, contentDescription = "Export activity", tint = TapAccent, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            IconButton(
                                 onClick = { showClearDialog = true },
                                 modifier = Modifier
                                     .size(36.dp)
@@ -116,6 +129,24 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                         }
                     }
                 )
+
+                Surface(
+                    color = TapPanel,
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HistoryMetric("Completed", summary.completedTransfers.toString(), Modifier.weight(1f))
+                        HistoryMetric("Transferred", ProximityFile.formatBytes(summary.completedBytes), Modifier.weight(1.2f))
+                        HistoryMetric("Issues", summary.issueTransfers.toString(), Modifier.weight(1f), summary.issueTransfers > 0)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -226,6 +257,22 @@ fun HistoryScreen(viewModel: TransferViewModel) {
                 onNavigate = { screen -> viewModel.navigateTo(screen) }
             )
         }
+    }
+}
+
+@Composable
+private fun HistoryMetric(label: String, value: String, modifier: Modifier = Modifier, isIssue: Boolean = false) {
+    Column(modifier = modifier) {
+        Text(label, color = TapMuted, fontSize = 10.sp, fontFamily = AnthropicSerifText)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            value,
+            color = if (isIssue) TapRed else TapText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = AnthropicSerifDisplay,
+            maxLines = 1
+        )
     }
 }
 

@@ -13,6 +13,7 @@ import dev.tap.app.protocol.TransferDirection
 import dev.tap.app.protocol.TransferStatus
 import dev.tap.app.proximity.*
 import dev.tap.app.preferences.TapPreferencesRepository
+import dev.tap.app.transfer.TransferQueue
 import dev.tap.app.webrtc.model.FileManifestDto
 import dev.tap.app.webrtc.model.FileManifestValidator
 import dev.tap.app.webrtc.model.SignalingPayload
@@ -32,7 +33,11 @@ sealed class AnywhereEngineState {
     object Idle : AnywhereEngineState()
     object Staging : AnywhereEngineState()
     data class CreatingSession(val status: String) : AnywhereEngineState()
-    data class WaitingForPeer(val sessionCode: String, val shareLink: String) : AnywhereEngineState()
+    data class WaitingForPeer(
+        val sessionCode: String,
+        val shareLink: String,
+        val expiresAtMillis: Long
+    ) : AnywhereEngineState()
     data class PeerConnected(
         val peerDeviceName: String,
         val peerDeviceId: String,
@@ -71,6 +76,10 @@ class AnywhereTransferEngine(
     val scope: CoroutineScope
 ) : WebRtcConnectionListener, SignalingListener {
 
+    companion object {
+        const val PAIRING_SESSION_LIFETIME_MS = PairingSessionExpiry.LIFETIME_MS
+    }
+
     val deviceId = TapPreferencesRepository.getInstance(context).deviceId
     val deviceName: String = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 
@@ -102,6 +111,8 @@ class AnywhereTransferEngine(
     // Synchronization flags to eliminate race conditions
     private var isDataChannelReady = false
     private var isPeerAccepted = false
+    private var sessionExpiryJob: Job? = null
+    private var sessionExpiresAtMillis: Long = 0L
 
     init {
         signalingClient.listener = this
@@ -139,6 +150,13 @@ class AnywhereTransferEngine(
         }
     }
 
+    fun moveStagedFile(file: ProximityFile, offset: Int) {
+        val current = _stagedFiles.value
+        val currentIndex = current.indexOfFirst { it.uri == file.uri }
+        if (currentIndex == -1) return
+        _stagedFiles.value = TransferQueue.move(current, currentIndex, offset)
+    }
+
     fun clearStagedFiles() {
         _stagedFiles.value = emptyList()
         _engineState.value = AnywhereEngineState.Idle
@@ -155,6 +173,8 @@ class AnywhereTransferEngine(
             return
         }
 
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
         isDataChannelReady = false
         isPeerAccepted = false
         securityManager.beginSession()
@@ -181,12 +201,14 @@ class AnywhereTransferEngine(
                 pendingManifests = manifests
 
                 val pubKey = securityManager.getPublicKeyBase64()
+                sessionExpiresAtMillis = System.currentTimeMillis() + PAIRING_SESSION_LIFETIME_MS
                 val code = signalingClient.createSession(
                     deviceId = deviceId,
                     deviceName = deviceName,
                     files = manifests,
                     publicKeyBase64 = pubKey
                 )
+                scheduleSessionExpiry()
 
                 // Initialize WebRTC PeerConnection
                 peerConnectionManager.createPeerConnection()
@@ -207,8 +229,18 @@ class AnywhereTransferEngine(
                     webFallbackUrl = shareUrl
                 )
 
-                _engineState.value = AnywhereEngineState.WaitingForPeer(sessionCode = code, shareLink = shareUrl)
+                _engineState.value = AnywhereEngineState.WaitingForPeer(
+                    sessionCode = code,
+                    shareLink = shareUrl,
+                    expiresAtMillis = sessionExpiresAtMillis
+                )
             } catch (e: Exception) {
+                sessionExpiryJob?.cancel()
+                sessionExpiryJob = null
+                sessionExpiresAtMillis = 0L
+                ProximityNdefRepository.clearProximitySession()
+                peerConnectionManager.close()
+                signalingClient.disconnect()
                 _engineState.value = AnywhereEngineState.Error("Failed to initiate transfer session: ${e.message}")
             }
         }
@@ -223,6 +255,8 @@ class AnywhereTransferEngine(
             _engineState.value = AnywhereEngineState.Error("Enter a valid TAP pairing code.")
             return
         }
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
         _engineState.value = AnywhereEngineState.CreatingSession("Connecting to $normalized...")
 
         isDataChannelReady = false
@@ -271,10 +305,16 @@ class AnywhereTransferEngine(
     // ---------------------------------------------------------------------------------------------
     override fun onSessionCreated(sessionId: String, sessionCode: String) {
         val shareLink = "https://tap.dev/s/$sessionCode"
-        _engineState.value = AnywhereEngineState.WaitingForPeer(sessionCode, shareLink)
+        val expiry = sessionExpiresAtMillis.takeIf { it > System.currentTimeMillis() }
+            ?: (System.currentTimeMillis() + PAIRING_SESSION_LIFETIME_MS)
+        sessionExpiresAtMillis = expiry
+        _engineState.value = AnywhereEngineState.WaitingForPeer(sessionCode, shareLink, expiry)
     }
 
     override fun onPeerJoined(peerDeviceName: String, peerDeviceId: String, peerPublicKeyBase64: String?) {
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
+        sessionExpiresAtMillis = 0L
         this.remoteDeviceName = peerDeviceName
         this.remoteDeviceId = peerDeviceId
         this.remotePublicKeyBase64 = peerPublicKeyBase64
@@ -406,7 +446,28 @@ class AnywhereTransferEngine(
     }
 
     override fun onSessionError(error: String) {
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
+        sessionExpiresAtMillis = 0L
         _engineState.value = AnywhereEngineState.Error(error)
+    }
+
+    private fun scheduleSessionExpiry() {
+        sessionExpiryJob?.cancel()
+        val delayMillis = (sessionExpiresAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+        sessionExpiryJob = scope.launch {
+            delay(delayMillis)
+            if (_engineState.value is AnywhereEngineState.WaitingForPeer) {
+                ProximityNdefRepository.clearProximitySession()
+                signalingClient.disconnect()
+                peerConnectionManager.close()
+                sessionExpiresAtMillis = 0L
+                sessionExpiryJob = null
+                _engineState.value = AnywhereEngineState.Error(
+                    "Pairing code expired. Start a new share to generate a fresh code."
+                )
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -516,6 +577,9 @@ class AnywhereTransferEngine(
     }
 
     fun cancelActiveTransfer() {
+        sessionExpiryJob?.cancel()
+        sessionExpiryJob = null
+        sessionExpiresAtMillis = 0L
         isDataChannelReady = false
         isPeerAccepted = false
         ProximityNdefRepository.clearProximitySession()

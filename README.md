@@ -1,4 +1,4 @@
-# TAP UNIVERSAL (v1.7.1) — Secure Multi-File Sharing, Text Notes & Searchable Activity
+# TAP UNIVERSAL (v1.8.0) — Secure Multi-File Sharing, Safer Pairing & Transfer Tools
 
 TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (optimized for modern Samsung Galaxy devices and compatible down to Android 7.0 / API 24).
 
@@ -12,7 +12,7 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 - **Application Name**: TAP
 - **Application ID**: `dev.tap.app`
-- **Version**: `1.7.1` (VersionCode: `10`)
+- **Version**: `1.8.0` (VersionCode: `11`)
 - **Min SDK**: API 24 (Android 7.0 Nougat)
 - **Compile SDK**: API 36 (Android 16)
 - **Target SDK**: API 36
@@ -24,7 +24,17 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 ---
 
-## 2. NEW in v1.7.0: Reliability, Security & Everyday Utilities
+## 2. NEW in v1.8.0: Safer Pairing, Transfer Planning & Support Tools
+
+- **Reorderable queue**: move staged files up or down to control the transfer sequence.
+- **Transfer preflight**: review total size, estimated duration, and warnings for duplicates, empty files, oversized items, or unusually large batches before sending.
+- **Expiring pairing sessions**: pairing codes automatically expire after ten minutes and display a live countdown.
+- **Native link sharing**: send an active pairing link through Android's system sharesheet.
+- **Portable activity records**: export transfer history as a safely escaped CSV file.
+- **Privacy-safe diagnostics**: share hardware and feature capability reports with Wi-Fi names and local IP addresses redacted.
+- **Improved UI**: clearer queue cards, status hierarchy, Activity totals, diagnostics guidance, spacing, button states, and accessibility labels.
+
+### Previous v1.7.0 reliability and security upgrade
 
 - **Text and clipboard sharing**: create a named `.txt` note or paste clipboard content directly into a transfer without another app.
 - **Searchable activity**: search by file, person, or connection method; filter failed/cancelled transfers; and open received files from history.

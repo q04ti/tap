@@ -10,7 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +30,8 @@ import dev.tap.app.proximity.FileCategory
 import dev.tap.app.proximity.ProximityFile
 import dev.tap.app.ui.components.*
 import dev.tap.app.ui.viewmodels.TransferViewModel
+import dev.tap.app.transfer.TransferPreflight
+import dev.tap.app.transfer.TransferPreflightItem
 
 @Composable
 fun FilePickerScreen(viewModel: TransferViewModel) {
@@ -121,6 +123,11 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
         if (searchQuery.isBlank()) stagedFiles
         else stagedFiles.filter { it.name.contains(searchQuery, ignoreCase = true) }
     }
+    val preflight = remember(stagedFiles) {
+        TransferPreflight.analyze(
+            stagedFiles.map { TransferPreflightItem(it.name, it.sizeBytes, it.mimeType) }
+        )
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = TapInk) {
         Column(
@@ -202,6 +209,43 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                         .height(48.dp)
                 )
                 Spacer(Modifier.height(10.dp))
+
+                Surface(
+                    color = TapPanel,
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (preflight.warnings.isEmpty()) TapBorder else TapAccent.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.FactCheck, contentDescription = null, tint = TapAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text("Transfer preflight", color = TapText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "~${formatPreflightDuration(preflight.estimatedSeconds(10L * 1024 * 1024))} on Wi-Fi",
+                                color = TapMuted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (preflight.warnings.isNotEmpty()) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                preflight.warnings.take(3).joinToString(" • "),
+                                color = TapAccent,
+                                fontSize = 10.sp,
+                                maxLines = 3
+                            )
+                        } else {
+                            Spacer(Modifier.height(3.dp))
+                            Text("No size or queue warnings detected.", color = TapMuted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
 
             // Staged Files List or Empty State
@@ -233,9 +277,15 @@ fun FilePickerScreen(viewModel: TransferViewModel) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredFiles, key = { it.uri.toString() }) { file ->
+                    itemsIndexed(filteredFiles, key = { _, file -> file.uri.toString() }) { _, file ->
+                        val queueIndex = stagedFiles.indexOfFirst { it.uri == file.uri }
                         FileItemRow(
                             file = file,
+                            queuePosition = queueIndex + 1,
+                            canMoveUp = queueIndex > 0,
+                            canMoveDown = queueIndex in 0 until stagedFiles.lastIndex,
+                            onMoveUp = { viewModel.moveStagedAnywhereFile(file, -1) },
+                            onMoveDown = { viewModel.moveStagedAnywhereFile(file, 1) },
                             onPreview = { previewFile = file },
                             onRemove = { viewModel.removeStagedAnywhereFile(file) }
                         )
@@ -359,7 +409,16 @@ private fun CategoryChip(label: String, icon: androidx.compose.ui.graphics.vecto
 }
 
 @Composable
-private fun FileItemRow(file: ProximityFile, onPreview: () -> Unit, onRemove: () -> Unit) {
+private fun FileItemRow(
+    file: ProximityFile,
+    queuePosition: Int,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onPreview: () -> Unit,
+    onRemove: () -> Unit
+) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = TapPanel,
@@ -389,11 +448,26 @@ private fun FileItemRow(file: ProximityFile, onPreview: () -> Unit, onRemove: ()
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(file.name, color = TapText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                Text("${ProximityFile.formatBytes(file.sizeBytes)} • ${file.category.name}", color = TapMuted, fontSize = 11.sp)
+                Text("Queue #$queuePosition • ${ProximityFile.formatBytes(file.sizeBytes)} • ${file.category.name}", color = TapMuted, fontSize = 11.sp)
+            }
+            Column {
+                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(22.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move earlier", tint = if (canMoveUp) TapText else TapMuted.copy(alpha = 0.3f), modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(22.dp)) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move later", tint = if (canMoveDown) TapText else TapMuted.copy(alpha = 0.3f), modifier = Modifier.size(17.dp))
+                }
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = TapMuted, modifier = Modifier.size(16.dp))
             }
         }
     }
+}
+
+private fun formatPreflightDuration(seconds: Long): String = when {
+    seconds <= 1 -> "1 sec"
+    seconds < 60 -> "$seconds sec"
+    seconds < 3600 -> "${(seconds + 59) / 60} min"
+    else -> "${(seconds + 3599) / 3600} hr"
 }

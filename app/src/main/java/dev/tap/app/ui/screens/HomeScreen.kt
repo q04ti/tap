@@ -38,6 +38,7 @@ import dev.tap.app.ui.theme.AnthropicSerifDisplay
 import dev.tap.app.ui.theme.AnthropicSerifText
 import dev.tap.app.ui.viewmodels.TransferViewModel
 import dev.tap.app.webrtc.AnywhereEngineState
+import dev.tap.app.webrtc.PairingSessionExpiry
 
 @Composable
 fun HomeScreen(viewModel: TransferViewModel) {
@@ -333,6 +334,7 @@ fun HomeScreen(viewModel: TransferViewModel) {
                 // Active Transfer Banner (Animated when session created or transferring)
                 when (val state = anywhereState) {
                     is AnywhereEngineState.WaitingForPeer -> {
+                        val secondsRemaining = rememberPairingSecondsRemaining(state.expiresAtMillis)
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = TapPanel,
@@ -369,6 +371,18 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                     color = TapMuted,
                                     fontSize = 12.sp
                                 )
+                                Spacer(Modifier.height(7.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = TapAccent, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        "Code expires in ${PairingSessionExpiry.format(secondsRemaining)}",
+                                        fontFamily = AnthropicSerifText,
+                                        color = TapAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Spacer(Modifier.height(12.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
@@ -387,12 +401,23 @@ fun HomeScreen(viewModel: TransferViewModel) {
                                     }
 
                                     Button(
+                                        onClick = { viewModel.sharePairingLink(state.shareLink) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = TapPanelLight, contentColor = TapText),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Share", fontFamily = AnthropicSerifText, fontSize = 11.sp)
+                                    }
+
+                                    Button(
                                         onClick = { viewModel.navigateTo(TapScreen.TransferProgress) },
                                         colors = ButtonDefaults.buttonColors(containerColor = TapAccent, contentColor = TapInk),
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Status", fontFamily = AnthropicSerifDisplay, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Status", fontFamily = AnthropicSerifDisplay, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

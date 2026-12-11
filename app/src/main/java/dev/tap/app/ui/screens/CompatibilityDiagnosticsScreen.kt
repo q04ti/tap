@@ -55,6 +55,9 @@ fun CompatibilityDiagnosticsScreen(viewModel: TransferViewModel) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = { viewModel.shareDiagnosticsReport() }) {
+                    Icon(Icons.Rounded.Share, contentDescription = "Share redacted diagnostics", tint = TapText)
+                }
                 IconButton(onClick = { viewModel.refreshCapabilities() }) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = TapAccent)
                 }
@@ -78,6 +81,30 @@ fun CompatibilityDiagnosticsScreen(viewModel: TransferViewModel) {
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Surface(
+                color = TapPanel,
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, TapBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.PrivacyTip, contentDescription = null, tint = TapAccent, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Privacy-safe support report", color = TapText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Wi-Fi name and local IP are redacted.", color = TapMuted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = { viewModel.shareDiagnosticsReport() }) {
+                        Text("Share", color = TapAccent, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
