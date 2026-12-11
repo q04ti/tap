@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.8.0 — in development
+## 1.8.0 — 2026-12-11
 
 ### Added
 
