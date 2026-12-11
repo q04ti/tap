@@ -1,4 +1,4 @@
-# TAP UNIVERSAL (v1.7.0) — Secure Multi-File Sharing, Text Notes & Searchable Activity
+# TAP UNIVERSAL (v1.7.1) — Secure Multi-File Sharing, Text Notes & Searchable Activity
 
 TAP is a minimal, fast, privacy-focused proximity and remote file sharing platform built for Android (optimized for modern Samsung Galaxy devices and compatible down to Android 7.0 / API 24).
 
@@ -12,7 +12,7 @@ TAP-to-TAP WebRTC transfers can cross networks. The zero-install browser fallbac
 
 - **Application Name**: TAP
 - **Application ID**: `dev.tap.app`
-- **Version**: `1.7` (VersionCode: `9`)
+- **Version**: `1.7.1` (VersionCode: `10`)
 - **Min SDK**: API 24 (Android 7.0 Nougat)
 - **Compile SDK**: API 36 (Android 16)
 - **Target SDK**: API 36

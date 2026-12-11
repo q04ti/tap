@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1 — 2026-12-11
+
+- Replaced rotating CI debug signing with a persistent release certificate.
+- Removed the unsafe release fallback that published APKs which could not receive in-place updates.
+- Future APK releases now refuse to publish unless stable signing is configured.
+
 ## 1.7.0 — 2026-12-10
 
 ### Added

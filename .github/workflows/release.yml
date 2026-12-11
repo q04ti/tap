@@ -86,20 +86,18 @@ jobs:
           TAP_RELEASE_KEY_PASSWORD: ${{ secrets.TAP_RELEASE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Build installable preview APK when signing is not configured
+      - name: Report missing release signing
         if: env.HAS_RELEASE_SIGNING != 'true'
-        run: ./gradlew assembleDebug --no-daemon
+        run: echo "::notice::Release signing secrets are not configured; refusing to publish an APK with an unstable debug certificate."
 
       - name: Stage release assets
+        if: env.HAS_RELEASE_SIGNING == 'true'
         run: |
           mkdir -p release-assets
-          if [ "$HAS_RELEASE_SIGNING" = "true" ]; then
-            cp app/build/outputs/apk/release/*.apk release-assets/
-          else
-            cp app/build/outputs/apk/debug/app-universal-debug.apk "release-assets/tap-${GITHUB_REF_NAME}-universal-preview.apk"
-          fi
+          cp app/build/outputs/apk/release/*.apk release-assets/
 
       - name: Publish GitHub release
+        if: env.HAS_RELEASE_SIGNING == 'true'
         uses: softprops/action-gh-release@v3
         with:
           name: TAP ${{ github.ref_name }}
@@ -107,5 +105,4 @@ jobs:
           generate_release_notes: true
           body: |
             Install the universal APK on Android 7.0 or newer.
-
-            When production signing secrets are configured, this release contains signed production APKs. Otherwise it contains an installable debug-signed preview build for device testing.
+            This APK uses TAP's persistent release certificate and supports in-place upgrades.
